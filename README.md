@@ -15,13 +15,45 @@ permission rules of Claude Code, Codex and Cursor, shows where the
 agents disagree, scores the blast radius of "allowed without a
 prompt", and suggests narrowing patches.
 
-> Status: v0.1.2. Prebuilt binaries for Linux (x86_64/arm64), macOS
+> Status: v0.1.3. Prebuilt binaries for Linux (x86_64/arm64), macOS
 > (arm64/x86_64) and Windows (x86_64) are on the
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > page (verify with `SHA256SUMS.txt`); or build from source with
 > `cargo build --release`. Not yet on crates.io. The simulation is an
 > **approximation** of each agent's real permission engine — see
 > [Limits](#limits).
+
+## Install (one line / let your AI do it / manual)
+
+macOS / Linux, one line (detects OS/arch, verifies SHA256, installs to `~/.local/bin`, no sudo):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.sh | sh
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.ps1 | iex
+```
+
+> Wary of `curl | sh`? Fair. The script is short — read [install.sh](install.sh) first, or grab the package for your OS from [Releases](https://github.com/xiaoyuzhou21/allowvet/releases) and check it against `SHA256SUMS.txt`. Verify with `allowvet --version`.
+
+**Let your AI install it** — paste this one sentence to your AI agent:
+
+> Please install allowvet for me: download the build for my OS from the latest Release at https://github.com/xiaoyuzhou21/allowvet, verify its SHA256, put it on my PATH, run `allowvet --version` to verify, then tell me how to use it (in one line: audit what Claude Code / Codex / Cursor allowlists let through without asking: `allowvet scan .`).
+
+**Manual:** download the asset for your platform from the [latest Release](https://github.com/xiaoyuzhou21/allowvet/releases/latest), verify it against `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`, or `shasum -a 256 -c SHA256SUMS.txt` on macOS), unpack it, and put `allowvet` (`allowvet.exe` on Windows) on your `PATH`:
+
+| Platform | Asset |
+|---|---|
+| Linux x86_64 | `allowvet-v0.1.3-linux-x86_64.tar.gz` |
+| Linux arm64 | `allowvet-v0.1.3-linux-arm64.tar.gz` |
+| macOS Apple Silicon (arm64) | `allowvet-v0.1.3-macos-arm64.tar.gz` |
+| macOS Intel (x86_64) | `allowvet-v0.1.3-macos-x86_64.tar.gz` |
+| Windows x86_64 | `allowvet-v0.1.3-windows-x86_64.zip` |
+
+Or build from source (any platform with a Rust toolchain): `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
 
 ## Why
 

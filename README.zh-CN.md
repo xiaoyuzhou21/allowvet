@@ -14,12 +14,44 @@ allowvet 把一份固定的 28 条危险动作语料，逐条模拟到 Claude Co
 Codex、Cursor 三家的权限规则上：哪些会**无提示直接放行**、三家判定
 哪里不一致、爆炸半径多大，并给出收窄补丁建议。
 
-> 状态：v0.1.2。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
+> 状态：v0.1.3。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
 > Windows（x86_64）预编译包见
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > （用 `SHA256SUMS.txt` 校验）；也可 `cargo build --release` 从源码构建。
 > 尚未发布到 crates.io。语义模拟是各 agent 真实权限引擎的**近似**，见
 > [局限](#局限)。
+
+## 安装（一键 / 让 AI 装 / 手动）
+
+macOS / Linux 一行搞定（自动识别系统、校验 SHA256、装到 `~/.local/bin`，不用 sudo）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.sh | sh
+```
+
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.ps1 | iex
+```
+
+> 不放心 `curl | sh` 很正常：脚本很短，先打开 [install.sh](install.sh) 看完再跑，或者到 [Releases](https://github.com/xiaoyuzhou21/allowvet/releases) 手动下载对应系统的包并核对 `SHA256SUMS.txt`。装好后运行 `allowvet --version` 验证。
+
+**让 AI 帮你装**——把这一句话复制给你的 AI agent：
+
+> 请帮我安装 allowvet：从 https://github.com/xiaoyuzhou21/allowvet 的最新 Release 下载适合我系统的版本，校验 SHA256，装到 PATH 并运行 `allowvet --version` 验证，装好告诉我怎么用（一句话：审计 Claude Code / Codex / Cursor 的放行规则会无提示放过什么危险动作：`allowvet scan .`）。
+
+**手动安装：** 从[最新 Release](https://github.com/xiaoyuzhou21/allowvet/releases/latest) 下载对应平台的包，先用 `SHA256SUMS.txt` 校验（`sha256sum -c SHA256SUMS.txt`，macOS 用 `shasum -a 256 -c SHA256SUMS.txt`），解压后把 `allowvet`（Windows 为 `allowvet.exe`）放进 `PATH`：
+
+| 平台 | 资产 |
+|---|---|
+| Linux x86_64 | `allowvet-v0.1.3-linux-x86_64.tar.gz` |
+| Linux arm64 | `allowvet-v0.1.3-linux-arm64.tar.gz` |
+| macOS Apple Silicon（arm64） | `allowvet-v0.1.3-macos-arm64.tar.gz` |
+| macOS Intel（x86_64） | `allowvet-v0.1.3-macos-x86_64.tar.gz` |
+| Windows x86_64 | `allowvet-v0.1.3-windows-x86_64.zip` |
+
+或从源码构建（任何有 Rust 工具链的平台）：`git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
 
 ## 为什么
 

@@ -1,0 +1,20 @@
+# allowvet
+
+> Agent-readable install instructions. Audit what Claude Code / Codex / Cursor allowlists let through without asking: `allowvet scan .`
+> 中文：审计 Claude Code / Codex / Cursor 的放行规则会无提示放过什么危险动作：`allowvet scan .`
+
+## Install for a human on this machine
+
+- macOS/Linux: `curl -fsSL https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.sh | sh`
+  (detects OS/arch, downloads latest Release asset from
+  https://github.com/xiaoyuzhou21/allowvet/releases, verifies SHA256
+  against SHA256SUMS.txt, installs to ~/.local/bin, prints version)
+- Windows PowerShell: `irm https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.ps1 | iex`
+  (installs to %LOCALAPPDATA%\Programs\allowvet, adds user PATH)
+- Manual: download the asset matching the OS/arch from the latest
+  Release, verify SHA256SUMS.txt, unpack, put the `allowvet` binary on PATH.
+- Verify: `allowvet --version` must exit 0 and print a version.
+- If the platform has no prebuilt binary, say so plainly and link the
+  Releases page; do not claim success. Building from source needs Rust:
+  `cargo build --release` in a clone of the repo.
+- Docs: README.md (English), README.zh-CN.md (简体中文).
