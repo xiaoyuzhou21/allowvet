@@ -83,8 +83,10 @@ jobs:
           "$bin" --version
           test "$("$bin" --version)" = "allowvet ${TAG#v}"
           "$bin" --help
-          "$bin" --help --lang zh | grep -q '放行规则审计'
-          LANG=zh_CN.UTF-8 "$bin" --help | grep -q '用法'
+          "$bin" --help --lang zh > help-zh.txt
+          grep -q '放行规则审计' help-zh.txt
+          LANG=zh_CN.UTF-8 "$bin" --help > help-locale.txt
+          grep -q '用法' help-locale.txt
           "$bin" scan examples/mixed --lang zh > mixed-zh.txt || test $? -eq 1
           grep -q '收窄建议' mixed-zh.txt
           "$bin" scan examples/safe
