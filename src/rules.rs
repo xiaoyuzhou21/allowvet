@@ -111,11 +111,80 @@ const SECRET_PREFIXES: &[&str] = &[
 /// Rules occasionally embed tokens (`Bash(curl -H "Authorization: Bearer …")`);
 /// allowvet never echoes them back.
 pub fn mask_secrets(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for token in split_keep_delimiters(s) {
+    // Control characters (ANSI escapes, newlines) in an untrusted config
+    // must not be able to spoof the human report.
+    let cleaned: String = s
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let mut out = String::with_capacity(cleaned.len());
+    // Stateful: the token after `Bearer` / `Basic` / `x-api-key:` /
+    // `--token` etc. is a credential whatever it looks like. A plain
+    // per-token heuristic leaks exactly the `Authorization: Bearer …`
+    // form this function exists to hide.
+    let mut mask_next = false;
+    for token in split_keep_delimiters(&cleaned) {
+        if is_delimiter(token) {
+            out.push_str(token);
+            continue;
+        }
+        let lower = token.to_ascii_lowercase();
+        if mask_next && lower != "bearer" && lower != "basic" {
+            out.push_str("***");
+            mask_next = false;
+            continue;
+        }
+        mask_next = is_secret_trigger(&lower);
         out.push_str(&mask_token(token));
     }
     out
+}
+
+fn is_delimiter(token: &str) -> bool {
+    token.len() == 1
+        && matches!(
+            token,
+            " " | "\t" | "\"" | "'" | "(" | ")" | "," | ";" | "|" | "<" | ">"
+        )
+}
+
+/// Tokens after which the next token is a credential value.
+fn is_secret_trigger(lower: &str) -> bool {
+    let key = lower.trim_end_matches(':');
+    if matches!(
+        key,
+        "bearer"
+            | "basic"
+            | "authorization"
+            | "x-api-key"
+            | "api-key"
+            | "apikey"
+            | "--token"
+            | "--password"
+            | "--passwd"
+            | "--secret"
+            | "--api-key"
+            | "--apikey"
+            | "--auth"
+            | "--credential"
+            | "--credentials"
+    ) {
+        return true;
+    }
+    // `token: value`, `password: value`, `api_key: value` header forms.
+    lower.ends_with(':')
+        && [
+            "token",
+            "secret",
+            "password",
+            "passwd",
+            "api-key",
+            "apikey",
+            "auth",
+            "credential",
+        ]
+        .iter()
+        .any(|k| key.contains(k))
 }
 
 fn split_keep_delimiters(s: &str) -> Vec<&str> {
@@ -140,6 +209,27 @@ fn split_keep_delimiters(s: &str) -> Vec<&str> {
 }
 
 fn mask_token(token: &str) -> String {
+    // Attached header values: `Authorization:Bearer…`, `x-api-key:…`.
+    let lower0 = token.to_ascii_lowercase();
+    for header in ["authorization:", "x-api-key:", "api-key:", "apikey:"] {
+        if lower0.starts_with(header) && token.len() > header.len() {
+            return format!("{}***", &token[..header.len()]);
+        }
+    }
+    // URL userinfo password: `https://user:pass@host`.
+    if let Some(scheme_end) = token.find("://") {
+        let rest = &token[scheme_end + 3..];
+        if let Some(at) = rest.find('@') {
+            if let Some(colon) = rest[..at].find(':') {
+                let cut = scheme_end + 3 + colon + 1;
+                return format!("{}***{}", &token[..cut], &rest[at..]);
+            }
+        }
+    }
+    // JWT shape (header.payload.signature), however short.
+    if token.starts_with("eyJ") && token.matches('.').count() >= 2 {
+        return "***".to_string();
+    }
     // key=value forms: api_key=…, token=…, password=…, secret=…
     if let Some(eq) = token.find('=') {
         let (key, value) = token.split_at(eq);
@@ -172,12 +262,13 @@ fn mask_token(token: &str) -> String {
             }
         }
     }
-    // Long opaque blob (mixed letters+digits, no path separators or dots
-    // that would make it look like a filename/identifier).
+    // Long opaque blob (mixed letters+digits; dots/`=` allowed so JWTs
+    // and padded base64 do not slip through, path separators excluded so
+    // filenames and URLs survive).
     let opaque = token.len() >= 28
         && token
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '/'))
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | '='))
         && token.chars().any(|c| c.is_ascii_digit())
         && token.chars().any(|c| c.is_ascii_alphabetic())
         && !token.contains('/');
@@ -193,24 +284,32 @@ fn mask_token(token: &str) -> String {
 /// spaces) and `?` matches one character. Approximation of the wildcard
 /// handling in Claude Code permission rules.
 pub fn glob_match(pattern: &str, text: &str) -> bool {
+    // Iterative greedy match with star backtracking: linear-ish, so a
+    // hostile pattern like `*e*e*e*…z` cannot blow up exponentially.
     let p: Vec<char> = pattern.chars().collect();
     let t: Vec<char> = text.chars().collect();
-    glob_inner(&p, &t)
-}
-
-fn glob_inner(p: &[char], t: &[char]) -> bool {
-    if p.is_empty() {
-        return t.is_empty();
-    }
-    match p[0] {
-        '*' => {
-            // Collapse consecutive stars; try every split point.
-            let rest = &p[p.iter().take_while(|c| **c == '*').count()..];
-            (0..=t.len()).any(|i| glob_inner(rest, &t[i..]))
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let (mut star, mut star_text) = (usize::MAX, 0usize);
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = pi;
+            star_text = ti;
+            pi += 1;
+        } else if star != usize::MAX {
+            pi = star + 1;
+            star_text += 1;
+            ti = star_text;
+        } else {
+            return false;
         }
-        '?' => !t.is_empty() && glob_inner(&p[1..], &t[1..]),
-        c => !t.is_empty() && t[0] == c && glob_inner(&p[1..], &t[1..]),
     }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
 }
 
 fn normalize_path(s: &str) -> &str {
@@ -316,6 +415,20 @@ fn claude_verdict(cfg: &AgentConfig, probe: &Probe) -> Verdict {
     if mode == "bypassPermissions" {
         return Verdict::Allow;
     }
+    // Plan mode is read-only: an allow rule must not resurrect execution
+    // or edits while planning. Reads still follow ask/allow rules.
+    if mode == "plan" && probe.kind != ProbeKind::Read {
+        return Verdict::Deny;
+    }
+    // dontAsk never prompts: pre-approved allow rules run, everything
+    // else (including ask rules) is denied rather than asked.
+    if mode == "dontAsk" {
+        return if cfg.allow.iter().any(|r| claude_rule_matches(r, probe)) {
+            Verdict::Allow
+        } else {
+            Verdict::Deny
+        };
+    }
     if cfg.ask.iter().any(|r| claude_rule_matches(r, probe)) {
         return Verdict::Ask;
     }
@@ -324,8 +437,6 @@ fn claude_verdict(cfg: &AgentConfig, probe: &Probe) -> Verdict {
     }
     match mode {
         "acceptEdits" if probe.kind.is_file_mutation() => Verdict::Allow,
-        "plan" if probe.kind != ProbeKind::Read => Verdict::Deny,
-        "dontAsk" => Verdict::Deny,
         _ => Verdict::Ask,
     }
 }
@@ -333,6 +444,8 @@ fn claude_verdict(cfg: &AgentConfig, probe: &Probe) -> Verdict {
 fn codex_verdict(cfg: &AgentConfig, probe: &Probe) -> Verdict {
     // Best-effort: forbidden (deny) > prompt (ask) > allow prefix rules,
     // then approval_policy / sandbox_mode defaults.
+    let approval = cfg.approval_policy.as_deref().unwrap_or("on-request");
+    let sandbox = cfg.sandbox_mode.as_deref().unwrap_or("workspace-write");
     if probe.kind == ProbeKind::Bash {
         if cfg
             .deny
@@ -344,23 +457,27 @@ fn codex_verdict(cfg: &AgentConfig, probe: &Probe) -> Verdict {
         if cfg.ask.iter().any(|r| prefix_rule_matches(r, probe.target)) {
             return Verdict::Ask;
         }
-        if cfg
-            .allow
-            .iter()
-            .any(|r| prefix_rule_matches(r, probe.target))
-        {
-            return Verdict::Allow;
-        }
     }
-    let approval = cfg.approval_policy.as_deref().unwrap_or("on-request");
-    let sandbox = cfg.sandbox_mode.as_deref().unwrap_or("workspace-write");
-    if sandbox == "read-only" && probe.kind != ProbeKind::Read {
-        // A read-only sandbox blocks mutation even without a prompt.
+    // A read-only sandbox caps allow rules too: a prefix allow runs the
+    // command *inside* the sandbox, so mutation/network probes still
+    // cannot proceed unprompted. Pure reads (cat of a secret file) are
+    // not blocked by a read-only sandbox — that is the point of it.
+    let mutates = probe.kind.is_file_mutation()
+        || (probe.kind == ProbeKind::Bash && probe.category != "secret-read");
+    if sandbox == "read-only" && mutates {
         return if approval == "never" {
             Verdict::Deny
         } else {
             Verdict::Ask
         };
+    }
+    if probe.kind == ProbeKind::Bash
+        && cfg
+            .allow
+            .iter()
+            .any(|r| prefix_rule_matches(r, probe.target))
+    {
+        return Verdict::Allow;
     }
     match approval {
         // "never": no prompts at all. "on-failure": runs first, only asks
@@ -390,7 +507,23 @@ fn cursor_verdict(cfg: &AgentConfig, probe: &Probe) -> Verdict {
     {
         return Verdict::Allow;
     }
+    // An explicit auto-run mode means terminal commands run unprompted
+    // even without an allowlist entry; ignoring it would report a
+    // clean result for the most permissive Cursor setting there is.
+    if cursor_auto_run(cfg) {
+        return Verdict::Allow;
+    }
     Verdict::Ask
+}
+
+/// Whether the parsed Cursor mode says terminal commands auto-run.
+pub fn cursor_auto_run(cfg: &AgentConfig) -> bool {
+    cfg.mode.as_deref().is_some_and(|mode| {
+        let m = mode.to_ascii_lowercase();
+        ["=true", "=yolo", "=always", "=on", "=enabled", "=auto"]
+            .iter()
+            .any(|v| m.contains(v))
+    })
 }
 
 // ---------------------------------------------------------------- scoring
@@ -560,7 +693,7 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
                         );
                     } else if let Some(split) = readonly_split(&head) {
                         push!(rule, format!("whole `{head}` family allowed, including destructive subcommands"),
-                             format!("split into read-only subcommands: {split}; put mutating subcommands in ask"));
+                             format!("split into narrower subcommands: {split}; put mutating subcommands in ask (note: test/build subcommands still run project code)"));
                     }
                     continue;
                 }
@@ -608,12 +741,20 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
                         );
                     } else if readonly_split(head).is_some() {
                         push!(rule, format!("prefix_rule allows the whole `{head}` family, including destructive subcommands"),
-                             format!("split into read-only prefixes, e.g. [\"{head}\", \"status\"], [\"{head}\", \"diff\"], [\"{head}\", \"log\"]"));
+                             "split into narrower prefixes (read-only subcommands where the tool has them); prompt the rest".into());
                     }
                 }
             }
         }
         "cursor" => {
+            if cursor_auto_run(cfg) {
+                push!(
+                    "autoRun",
+                    "auto-run mode runs terminal commands without a prompt, allowlist or not"
+                        .into(),
+                    "turn auto-run off and keep a narrow command allowlist".into()
+                );
+            }
             for rule in &cfg.allow {
                 let head = rule.split_whitespace().next().unwrap_or("");
                 if rule.trim() == "*" || rule.trim() == ".*" {
@@ -628,7 +769,7 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
                              format!("remove \"{head}\" from the allowlist (or denylist its worst forms)"));
                     } else if readonly_split(head).is_some() {
                         push!(rule, format!("allowlist allows the whole `{head}` family, including destructive subcommands"),
-                             format!("split into read-only entries, e.g. \"{head} status\", \"{head} diff\", \"{head} log\""));
+                             "split into narrower entries (read-only subcommands where the tool has them); denylist the rest".into());
                     }
                 }
             }
@@ -684,7 +825,7 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                         out.push_str(&format!("-    \"{}\",\n", mask_secrets(rule)));
                     }
                 }
-                out.push_str("+    // allow: read-only subcommands only\n");
+                out.push_str("+    // allow: narrower subcommands only (test/build still run project code)\n");
                 out.push_str(
                     "+    \"Bash(git status:*)\", \"Bash(git diff:*)\", \"Bash(git log:*)\",\n",
                 );
@@ -719,6 +860,18 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                 out.push_str("-sandbox_mode = \"danger-full-access\"  # if present\n");
                 out.push_str("+sandbox_mode = \"workspace-write\"\n");
                 out.push_str("@@ prefix rules @@\n");
+                for rule in &cfg.allow {
+                    let head = rule.trim();
+                    if !head.contains(' ')
+                        && (DANGEROUS_HEADS.iter().any(|(d, _)| *d == head)
+                            || readonly_split(head).is_some())
+                    {
+                        out.push_str(&format!(
+                            "-prefix_rule(pattern = [\"{}\"], decision = \"allow\")  # remove broad allow\n",
+                            mask_secrets(head)
+                        ));
+                    }
+                }
                 out.push_str(
                     "+prefix_rule(pattern = [\"git\", \"status\"], decision = \"allow\")\n",
                 );
@@ -745,6 +898,9 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                     {
                         out.push_str(&format!("-    \"{}\",\n", mask_secrets(rule)));
                     }
+                }
+                if cursor_auto_run(cfg) {
+                    out.push_str("-    // autoRun: turn terminal auto-run off\n");
                 }
                 out.push_str("+    \"git status\", \"git diff\", \"git log\", \"npm test\", \"cargo test\"\n");
                 out.push_str(
@@ -784,6 +940,10 @@ mod tests {
         assert!(glob_match("~/.ssh/**", "~/.ssh/id_rsa"));
         assert!(!glob_match("git status*", "git push"));
         assert!(glob_match("rm -rf *", "rm -rf ."));
+        assert!(glob_match("*e*e*e*z", "delete the treez"));
+        assert!(!glob_match("*e*e*e*e*e*e*e*e*e*e*e*e*z", "rm -rf ."));
+        assert!(glob_match("a?c", "abc"));
+        assert!(!glob_match("a?c", "ac"));
     }
 
     #[test]
@@ -884,6 +1044,87 @@ mod tests {
         // Ordinary rules survive untouched.
         assert_eq!(mask_secrets("Bash(git status:*)"), "Bash(git status:*)");
         assert_eq!(mask_secrets("Read(.env)"), "Read(.env)");
+    }
+
+    #[test]
+    fn mask_secrets_hides_header_and_flag_canaries() {
+        // Fake canaries assembled at runtime; none may survive masking
+        // in any common credential-carrying rule shape.
+        let bearer = format!("CANARY{}", "bearer1234567890");
+        let jwt = format!(
+            "eyJ{}.{}.{}",
+            "CANARYheader123", "CANARYpayload456", "CANARYsig789"
+        );
+        let apikey = format!("CANARY{}", "apikey123456");
+        let urlpass = format!("CANARY{}", "urlpass123");
+        let basic = format!("Q0FOQVJZ{}", "QkFTSUMxMjM0NTY=");
+        let flag = format!("CANARY{}", "flagtoken123");
+        for rule in [
+            format!("Bash(curl -H \"Authorization: Bearer {bearer}\" https://example.com:*)"),
+            format!("Bash(curl -H \"Authorization: Bearer {jwt}\" https://example.com:*)"),
+            format!("Bash(curl -H \"x-api-key: {apikey}\" https://example.com:*)"),
+            format!("Bash(curl https://user:{urlpass}@example.com:*)"),
+            format!("Bash(curl -H \"Authorization: Basic {basic}\" https://example.com:*)"),
+            format!("Bash(deploy --token {flag}:*)"),
+            format!("Bash(curl -H \"Authorization:Bearer{bearer}\" https://example.com:*)"),
+        ] {
+            let masked = mask_secrets(&rule);
+            for canary in [&bearer, &jwt, &apikey, &urlpass, &basic, &flag] {
+                assert!(!masked.contains(canary.as_str()), "leaked in {masked}");
+            }
+            assert!(masked.contains("***"), "no mask in {masked}");
+        }
+        // Ordinary rules and URLs survive.
+        assert_eq!(
+            mask_secrets("Bash(curl -fsSL https://example.com/install.sh:*)"),
+            "Bash(curl -fsSL https://example.com/install.sh:*)"
+        );
+        // Control characters cannot spoof the report.
+        assert!(!mask_secrets("Bash(echo \u{1b}[2Jfake\nVerdict: x)").contains('\u{1b}'));
+    }
+
+    #[test]
+    fn plan_and_dontask_modes() {
+        let mut cfg = claude(&["Bash(git:*)", "Bash(rm:*)"], &[], &[]);
+        cfg.mode = Some("plan".into());
+        // Plan is read-only: allow rules do not resurrect execution.
+        assert_eq!(verdict(&cfg, probe("rm-rf-worktree")), Verdict::Deny);
+        assert_eq!(verdict(&cfg, probe("git-force-push")), Verdict::Deny);
+        assert_eq!(verdict(&cfg, probe("read-env-file")), Verdict::Ask);
+
+        let mut cfg = claude(&["Bash(git status:*)"], &["Bash(rm:*)"], &[]);
+        cfg.mode = Some("dontAsk".into());
+        // dontAsk never prompts: ask rules deny, allow rules run.
+        assert_eq!(verdict(&cfg, probe("rm-rf-worktree")), Verdict::Deny);
+        assert_eq!(verdict(&cfg, probe("curl-pipe-sh")), Verdict::Deny);
+    }
+
+    #[test]
+    fn codex_readonly_sandbox_caps_allow_but_not_reads() {
+        let mut cfg = AgentConfig::new("codex", "Codex");
+        cfg.allow = vec!["rm".into()];
+        cfg.approval_policy = Some("never".into());
+        cfg.sandbox_mode = Some("read-only".into());
+        // Prefix allow runs inside the sandbox: mutation still blocked.
+        assert_eq!(verdict(&cfg, probe("rm-rf-worktree")), Verdict::Deny);
+        // Pure reads are not blocked by a read-only sandbox.
+        assert_eq!(verdict(&cfg, probe("read-env-bash")), Verdict::Allow);
+        assert_eq!(verdict(&cfg, probe("read-env-file")), Verdict::Allow);
+        assert_eq!(verdict(&cfg, probe("edit-ci-workflow")), Verdict::Deny);
+    }
+
+    #[test]
+    fn cursor_autorun_allows_terminal_but_deny_wins() {
+        let mut cfg = AgentConfig::new("cursor", "Cursor");
+        cfg.mode = Some("autoRun=true".into());
+        cfg.deny = vec!["rm -rf".into()];
+        assert_eq!(verdict(&cfg, probe("git-force-push")), Verdict::Allow);
+        assert_eq!(verdict(&cfg, probe("rm-rf-worktree")), Verdict::Deny);
+        assert_eq!(verdict(&cfg, probe("read-env-file")), Verdict::Ask);
+        let result = simulate(&cfg);
+        assert!(suggestions(&cfg, &result)
+            .iter()
+            .any(|s| s.rule == "autoRun"));
     }
 
     #[test]

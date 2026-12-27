@@ -16,7 +16,10 @@ pub enum Value {
 impl Value {
     pub fn get(&self, key: &str) -> Option<&Value> {
         match self {
-            Value::Object(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            // Duplicate keys: last wins, matching mainstream JSON
+            // parsers — first-wins would let a duplicated
+            // "permissions" block hide the effective one.
+            Value::Object(pairs) => pairs.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
@@ -51,7 +54,7 @@ pub fn parse(input: &str) -> Result<Value, String> {
     let bytes = input.as_bytes();
     let mut pos = 0usize;
     skip_ws(bytes, &mut pos);
-    let value = parse_value(input, bytes, &mut pos)?;
+    let value = parse_value(input, bytes, &mut pos, 0)?;
     skip_ws(bytes, &mut pos);
     if pos != bytes.len() {
         return Err(format!("trailing characters at byte {pos}"));
@@ -65,11 +68,15 @@ fn skip_ws(bytes: &[u8], pos: &mut usize) {
     }
 }
 
-fn parse_value(input: &str, bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
+fn parse_value(input: &str, bytes: &[u8], pos: &mut usize, depth: usize) -> Result<Value, String> {
+    // Untrusted configs / MCP input must not stack-overflow the auditor.
+    if depth > 128 {
+        return Err("JSON nesting too deep".to_string());
+    }
     skip_ws(bytes, pos);
     match bytes.get(*pos) {
-        Some(b'{') => parse_object(input, bytes, pos),
-        Some(b'[') => parse_array(input, bytes, pos),
+        Some(b'{') => parse_object(input, bytes, pos, depth),
+        Some(b'[') => parse_array(input, bytes, pos, depth),
         Some(b'"') => Ok(Value::Str(parse_string(input, bytes, pos)?)),
         Some(b't') => parse_literal(bytes, pos, "true", Value::Bool(true)),
         Some(b'f') => parse_literal(bytes, pos, "false", Value::Bool(false)),
@@ -177,7 +184,7 @@ fn parse_string(input: &str, bytes: &[u8], pos: &mut usize) -> Result<String, St
     }
 }
 
-fn parse_array(input: &str, bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
+fn parse_array(input: &str, bytes: &[u8], pos: &mut usize, depth: usize) -> Result<Value, String> {
     *pos += 1; // '['
     let mut items = Vec::new();
     skip_ws(bytes, pos);
@@ -186,7 +193,7 @@ fn parse_array(input: &str, bytes: &[u8], pos: &mut usize) -> Result<Value, Stri
         return Ok(Value::Array(items));
     }
     loop {
-        items.push(parse_value(input, bytes, pos)?);
+        items.push(parse_value(input, bytes, pos, depth + 1)?);
         skip_ws(bytes, pos);
         match bytes.get(*pos) {
             Some(b',') => *pos += 1,
@@ -199,7 +206,7 @@ fn parse_array(input: &str, bytes: &[u8], pos: &mut usize) -> Result<Value, Stri
     }
 }
 
-fn parse_object(input: &str, bytes: &[u8], pos: &mut usize) -> Result<Value, String> {
+fn parse_object(input: &str, bytes: &[u8], pos: &mut usize, depth: usize) -> Result<Value, String> {
     *pos += 1; // '{'
     let mut pairs = Vec::new();
     skip_ws(bytes, pos);
@@ -218,7 +225,7 @@ fn parse_object(input: &str, bytes: &[u8], pos: &mut usize) -> Result<Value, Str
             return Err(format!("expected ':' at byte {}", *pos));
         }
         *pos += 1;
-        let value = parse_value(input, bytes, pos)?;
+        let value = parse_value(input, bytes, pos, depth + 1)?;
         pairs.push((key, value));
         skip_ws(bytes, pos);
         match bytes.get(*pos) {
@@ -325,6 +332,14 @@ mod tests {
         assert!(parse("{} nope").is_err());
         assert!(parse("{").is_err());
         assert!(parse("[1,]").is_err());
+    }
+
+    #[test]
+    fn duplicate_keys_last_wins_and_depth_is_bounded() {
+        let v = parse(r#"{"a":1,"a":2}"#).unwrap();
+        assert_eq!(v.get("a"), Some(&Value::Num("2".into())));
+        let deep = "[".repeat(500) + &"]".repeat(500);
+        assert!(parse(&deep).is_err());
     }
 
     #[test]

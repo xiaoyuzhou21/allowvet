@@ -37,7 +37,9 @@ cargo build --release
 ```
 
 Exit codes: `0` no dangerous probe allowed without a prompt, `1` at
-least one is, `2` error (bad usage, invalid config, no config found).
+least one is, `2` error (bad usage, invalid config — including a
+malformed `permissions` shape, which is never silently read as "no
+rules" — or no config found).
 That makes it usable as a CI / pre-commit gate for repos that commit
 agent configs.
 
@@ -47,7 +49,7 @@ agent configs.
 | --- | --- | --- |
 | Claude Code | `.claude/settings.json`, `settings.local.json`, `settings.*.json` | `permissions.allow/ask/deny`, `Bash(...)` / `Read(...)` / `Edit(...)` rules, `defaultMode` |
 | Codex | `.codex/config.toml`, `.codex/rules/*.rules` | best-effort: `approval_policy`, `sandbox_mode`, `prefix_rule(pattern=[...], decision=...)` |
-| Cursor | `.cursor/*.json`, `.vscode/settings.json` with `cursor.*` keys | best-effort: allowlist/denylist string arrays under recognizable settings keys |
+| Cursor | `.cursor/*.json`, `.vscode/settings.json` with `cursor.*` keys | best-effort: allowlist/denylist string arrays under recognizable settings keys, auto-run mode; JSONC comments/trailing commas tolerated |
 
 `scan [path]` takes a project directory (auto-discovery, including a
 bounded search a few levels down for `.claude/.codex/.cursor`) or a
@@ -137,10 +139,18 @@ Honest list; a clean allowvet run is **not** proof an agent is safe.
 - **Sandbox/network effects are only coarsely modeled** (Codex
   `read-only`/`danger-full-access`); OS permissions, container
   boundaries and network egress policy are out of scope.
+- **Default-mode behavior is coarse.** Real agents may run some
+  read-only or workspace-local actions unprompted even with no allow
+  rule (notably Codex sandbox modes, where `on-request` does not mean
+  "prompt for everything"). allowvet models unmatched probes as
+  `ask` unless a mode says otherwise, so a clean result — especially
+  for a default Codex config — is not proof nothing runs unprompted.
 - **Secret masking is heuristic.** Known token prefixes, `key=value`
-  forms and long opaque blobs are masked; an unusual secret format
-  inside a rule could still be echoed. Treat reports as sensitive
-  until you have eyeballed them.
+  forms, `Authorization: Bearer/Basic …` and API-key headers,
+  `--token`-style flag values, URL userinfo passwords, JWTs and long
+  opaque blobs are masked; an unusual secret format inside a rule
+  could still be echoed. Treat reports as sensitive until you have
+  eyeballed them.
 
 ## Examples
 

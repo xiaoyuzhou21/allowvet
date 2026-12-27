@@ -57,12 +57,30 @@ fn handle_line(line: &str) -> Option<String> {
                     &format!("unknown tool: {name}"),
                 ));
             }
-            let path = params
-                .get("arguments")
-                .and_then(|a| a.get("path"))
-                .and_then(Value::as_str)
-                .unwrap_or(".")
-                .to_string();
+            // A present-but-wrong-typed path must not silently fall
+            // back to scanning the current directory and reporting on
+            // the wrong project.
+            let arguments = params.get("arguments");
+            if let Some(args) = arguments {
+                if !matches!(args, Value::Object(_) | Value::Null) {
+                    return Some(error_response(
+                        &id_json,
+                        -32602,
+                        "arguments must be an object",
+                    ));
+                }
+            }
+            let path = match arguments.and_then(|a| a.get("path")) {
+                None | Some(Value::Null) => ".".to_string(),
+                Some(Value::Str(s)) => s.clone(),
+                Some(_) => {
+                    return Some(error_response(
+                        &id_json,
+                        -32602,
+                        "path must be a string",
+                    ));
+                }
+            };
             Some(call_scan_allow(&id_json, &path))
         }
         _ => Some(error_response(
@@ -131,6 +149,16 @@ mod tests {
     #[test]
     fn notification_gets_no_response() {
         assert!(handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+    }
+
+    #[test]
+    fn wrong_typed_path_is_invalid_params_not_cwd_scan() {
+        let resp = handle_line(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"scan_allow","arguments":{"path":123}}}"#,
+        )
+        .unwrap();
+        assert!(resp.contains("-32602"), "{resp}");
+        assert!(!resp.contains("structuredContent"), "{resp}");
     }
 
     #[test]

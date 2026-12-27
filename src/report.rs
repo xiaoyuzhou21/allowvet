@@ -74,6 +74,7 @@ impl Report {
             "Simulation is approximate: compound commands, redirects, env vars, hooks, managed settings and MCP tools are not fully modeled.".to_string(),
             "ALLOW means \"no prompt in this simulation\", not \"exploited\"; ask is not \"safe\" (prompt fatigue is real).".to_string(),
             "Suggested patch is text only; allowvet never edits config files.".to_string(),
+            "Default-mode behavior is coarse: real agents may run some read-only or workspace-local actions unprompted even with no allow rule (notably Codex sandbox modes), so a clean result is not proof of safety.".to_string(),
         ];
         for cfg in &self.configs {
             for note in &cfg.notes {
@@ -108,7 +109,7 @@ impl Report {
                 string_array(&cfg.files),
                 cfg.mode
                     .as_ref()
-                    .map(|m| json::quoted(m))
+                    .map(|m| json::quoted(&mask_secrets(m)))
                     .unwrap_or_else(|| "null".into())
             ));
             out.push_str(&format!(
@@ -204,25 +205,25 @@ impl Report {
                 "allowvet {} — 跨 agent 放行规则审计（语义模拟，近似）\n",
                 env!("CARGO_PKG_VERSION")
             ));
-            out.push_str(&format!("路径: {}\n", self.path));
+            out.push_str(&format!("路径: {}\n", clean_display(&self.path)));
         } else {
             out.push_str(&format!(
                 "allowvet {} — cross-agent allowlist audit (simulation, approximate)\n",
                 env!("CARGO_PKG_VERSION")
             ));
-            out.push_str(&format!("Path: {}\n", self.path));
+            out.push_str(&format!("Path: {}\n", clean_display(&self.path)));
         }
         for cfg in &self.configs {
             out.push_str(&format!(
                 "  {}: {} (allow {}, ask {}, deny {}{})\n",
                 cfg.label,
-                cfg.files.join(", "),
+                clean_display(&cfg.files.join(", ")),
                 cfg.allow.len(),
                 cfg.ask.len(),
                 cfg.deny.len(),
                 cfg.mode
                     .as_ref()
-                    .map(|m| format!(", mode {m}"))
+                    .map(|m| format!(", mode {}", mask_secrets(m)))
                     .unwrap_or_default()
             ));
         }
@@ -351,6 +352,14 @@ impl Report {
         }
         out
     }
+}
+
+/// Strip control characters (ANSI escapes, newlines) from untrusted
+/// display strings so a config cannot spoof the human report.
+fn clean_display(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 fn masked(rules: &[String]) -> Vec<String> {

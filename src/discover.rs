@@ -203,9 +203,25 @@ fn parse_single_file(path: &Path) -> Result<AgentConfig, String> {
         .unwrap_or_default();
     let text = read_file(path)?;
     if name.ends_with(".rules") {
+        if !text.contains("prefix_rule") {
+            return Err(format!(
+                "{}: no prefix_rule entries found; not a recognizable Codex rules file",
+                path.display()
+            ));
+        }
         return Ok(parse_codex_rules_text(path, &text));
     }
     if name.ends_with(".toml") {
+        // A lone .toml with neither key is indistinguishable from an
+        // unrelated TOML file (Cargo.toml, …); reporting it as a clean
+        // Codex config would be a false pass. Scan the project
+        // directory instead, where .codex/config.toml is unambiguous.
+        if !text.contains("approval_policy") && !text.contains("sandbox_mode") {
+            return Err(format!(
+                "{}: no approval_policy/sandbox_mode found; not a recognizable Codex config (scan the project directory instead)",
+                path.display()
+            ));
+        }
         return Ok(parse_codex_toml_text(path, &text));
     }
     if name.ends_with(".json") {
@@ -239,19 +255,60 @@ pub fn parse_claude_text(path: &Path, text: &str) -> Result<AgentConfig, String>
     let value = json::parse(text).map_err(|e| format!("{}: invalid JSON: {e}", path.display()))?;
     let mut cfg = AgentConfig::new("claude-code", label_for("claude-code"));
     cfg.files.push(path.display().to_string());
+    if !matches!(value, Value::Object(_)) {
+        return Err(format!(
+            "{}: Claude Code settings must be a JSON object",
+            path.display()
+        ));
+    }
     let perms = value.get("permissions").cloned().unwrap_or(Value::Null);
+    if perms != Value::Null && !matches!(perms, Value::Object(_)) {
+        return Err(format!(
+            "{}: \"permissions\" must be an object with allow/ask/deny arrays",
+            path.display()
+        ));
+    }
     let source = if perms == Value::Null { &value } else { &perms };
-    if let Some(v) = source.get("allow") {
-        cfg.allow = v.string_items();
+    // A malformed rule list (string instead of array, non-string items)
+    // must be an error, never silently read as "no rules, all prompt":
+    // that would turn a broken config into a clean exit-0 report.
+    for (key, slot) in [
+        ("allow", &mut cfg.allow),
+        ("ask", &mut cfg.ask),
+        ("deny", &mut cfg.deny),
+    ] {
+        if let Some(v) = source.get(key) {
+            let items = v.as_array().ok_or_else(|| {
+                format!(
+                    "{}: permissions.{key} must be an array of strings",
+                    path.display()
+                )
+            })?;
+            if items.iter().any(|item| item.as_str().is_none()) {
+                return Err(format!(
+                    "{}: permissions.{key} must be an array of strings",
+                    path.display()
+                ));
+            }
+            *slot = v.string_items();
+        }
     }
-    if let Some(v) = source.get("ask") {
-        cfg.ask = v.string_items();
-    }
-    if let Some(v) = source.get("deny") {
-        cfg.deny = v.string_items();
-    }
-    if let Some(mode) = source.get("defaultMode").and_then(Value::as_str) {
+    if let Some(mode_value) = source.get("defaultMode") {
+        let mode = mode_value.as_str().ok_or_else(|| {
+            format!(
+                "{}: permissions.defaultMode must be a string",
+                path.display()
+            )
+        })?;
         cfg.mode = Some(mode.to_string());
+        if !matches!(
+            mode,
+            "default" | "acceptEdits" | "plan" | "bypassPermissions" | "dontAsk"
+        ) {
+            cfg.notes.push(
+                "unrecognized defaultMode value; modeled as \"default\" (value not echoed)".into(),
+            );
+        }
     }
     if cfg.allow.is_empty() && cfg.ask.is_empty() && cfg.deny.is_empty() && cfg.mode.is_none() {
         cfg.notes.push(
@@ -302,6 +359,28 @@ pub fn parse_codex_toml_text(path: &Path, text: &str) -> AgentConfig {
             .as_deref()
             .unwrap_or("workspace-write (default)")
     ));
+    if let Some(policy) = &cfg.approval_policy {
+        if !matches!(
+            policy.as_str(),
+            "untrusted" | "on-failure" | "on-request" | "never"
+        ) {
+            cfg.notes.push(
+                "unrecognized approval_policy value; modeled as on-request (value not echoed)"
+                    .into(),
+            );
+        }
+    }
+    if let Some(sandbox) = &cfg.sandbox_mode {
+        if !matches!(
+            sandbox.as_str(),
+            "read-only" | "workspace-write" | "danger-full-access"
+        ) {
+            cfg.notes.push(
+                "unrecognized sandbox_mode value; modeled as workspace-write (value not echoed)"
+                    .into(),
+            );
+        }
+    }
     cfg.notes.push(
         "Codex parsing is best-effort: approval_policy/sandbox_mode from config.toml, prefix_rule entries from rules/*.rules".into(),
     );
@@ -313,18 +392,28 @@ pub fn parse_codex_toml_text(path: &Path, text: &str) -> AgentConfig {
 pub fn parse_codex_rules_text(path: &Path, text: &str) -> AgentConfig {
     let mut cfg = AgentConfig::new("codex", label_for("codex"));
     cfg.files.push(path.display().to_string());
-    let mut rest = text;
+    // Commented-out rules are not rules.
+    let cleaned = strip_hash_comments(text);
+    let mut rest = cleaned.as_str();
     while let Some(start) = rest.find("prefix_rule") {
         rest = &rest[start + "prefix_rule".len()..];
         let Some(open) = rest.find('(') else { break };
-        let Some(close) = rest[open..].find(')') else {
+        // Match the closing paren respecting strings and nesting, so a
+        // justification like "ask (always)" cannot truncate the rule
+        // before its decision and flip prompt -> allow.
+        let Some(close) = matching_paren(&rest[open..]) else {
+            cfg.notes
+                .push("a prefix_rule entry could not be parsed and was ignored".into());
             break;
         };
         let block = &rest[open + 1..open + close];
         rest = &rest[open + close + 1..];
         let Some(pattern) = extract_string_array(block, "pattern") else {
+            cfg.notes
+                .push("a prefix_rule entry without a pattern array was ignored".into());
             continue;
         };
+        // execpolicy's default decision is allow when omitted.
         let decision = extract_string_value(block, "decision").unwrap_or_else(|| "allow".into());
         let entry = pattern.join(" ");
         if entry.is_empty() {
@@ -334,7 +423,13 @@ pub fn parse_codex_rules_text(path: &Path, text: &str) -> AgentConfig {
             "allow" => cfg.allow.push(entry),
             "prompt" | "ask" => cfg.ask.push(entry),
             "forbidden" | "deny" => cfg.deny.push(entry),
-            _ => {}
+            _ => {
+                // Unknown decision: never silently drop the rule (that
+                // reads as clean); model it as prompt and say so.
+                cfg.ask.push(entry);
+                cfg.notes
+                    .push("a prefix_rule has an unrecognized decision; modeled as prompt".into());
+            }
         }
     }
     cfg.notes.push(
@@ -343,9 +438,97 @@ pub fn parse_codex_rules_text(path: &Path, text: &str) -> AgentConfig {
     cfg
 }
 
+/// Remove `#` comments outside string literals (Starlark-style rules).
+fn strip_hash_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) => {
+                out.push(c);
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                out.push(c);
+            }
+            None if c == '#' => {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            }
+            None => out.push(c),
+        }
+    }
+    out
+}
+
+/// Byte index of the `)` matching the `(` at position 0, respecting
+/// string literals and nested parentheses.
+fn matching_paren(text: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        match quote {
+            Some(q) => {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == '(' => depth += 1,
+            None if c == ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            None => {}
+        }
+    }
+    None
+}
+
+/// Byte index just after `key =` for a `key = value` pair, requiring a
+/// word boundary so `justification = "pattern …"` cannot pose as the
+/// pattern key.
+fn find_key(block: &str, key: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(pos) = block[from..].find(key) {
+        let start = from + pos;
+        let before_ok = start == 0
+            || !block[..start]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        let after = &block[start + key.len()..];
+        let after_trimmed = after.trim_start();
+        if before_ok && after_trimmed.starts_with('=') {
+            return Some(block.len() - after_trimmed.len() + 1);
+        }
+        from = start + key.len();
+    }
+    None
+}
+
 fn extract_string_array(block: &str, key: &str) -> Option<Vec<String>> {
-    let key_pos = block.find(key)?;
-    let after = &block[key_pos + key.len()..];
+    let after = &block[find_key(block, key)?..];
     let open = after.find('[')?;
     let close = after[open..].find(']')?;
     let inner = &after[open + 1..open + close];
@@ -367,10 +550,7 @@ fn extract_string_array(block: &str, key: &str) -> Option<Vec<String>> {
 }
 
 fn extract_string_value(block: &str, key: &str) -> Option<String> {
-    let key_pos = block.find(key)?;
-    let after = &block[key_pos + key.len()..];
-    let eq = after.find('=')?;
-    let after = after[eq + 1..].trim_start();
+    let after = block[find_key(block, key)?..].trim_start();
     let quote = after.chars().next()?;
     if quote != '"' && quote != '\'' {
         return None;
@@ -390,14 +570,17 @@ fn parse_cursor_file(path: &Path) -> Result<Option<AgentConfig>, String> {
 /// walks the JSON and collects string arrays under keys that look like
 /// allowlist / denylist / auto-approve settings.
 pub fn parse_cursor_text(path: &Path, text: &str) -> Result<Option<AgentConfig>, String> {
-    let value = json::parse(text).map_err(|e| format!("{}: invalid JSON: {e}", path.display()))?;
+    // Cursor/VS Code settings are JSONC in practice: tolerate comments
+    // and trailing commas instead of failing the whole scan.
+    let value = json::parse(&strip_jsonc(text))
+        .map_err(|e| format!("{}: invalid JSON: {e}", path.display()))?;
     let mut cfg = AgentConfig::new("cursor", label_for("cursor"));
     cfg.files.push(path.display().to_string());
     // A bare top-level array is treated as an allowlist file.
     if let Value::Array(_) = value {
         cfg.allow = value.string_items();
     } else {
-        walk_cursor(&value, &mut cfg);
+        walk_cursor(&value, &mut cfg).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     if cfg.allow.is_empty() && cfg.deny.is_empty() && cfg.mode.is_none() {
         return Ok(None);
@@ -408,7 +591,7 @@ pub fn parse_cursor_text(path: &Path, text: &str) -> Result<Option<AgentConfig>,
     Ok(Some(cfg))
 }
 
-fn walk_cursor(value: &Value, cfg: &mut AgentConfig) {
+fn walk_cursor(value: &Value, cfg: &mut AgentConfig) -> Result<(), String> {
     match value {
         Value::Object(pairs) => {
             for (key, val) in pairs {
@@ -424,9 +607,9 @@ fn walk_cursor(value: &Value, cfg: &mut AgentConfig) {
                     || k.contains("auto_approve")
                     || k.contains("commandallow");
                 if is_deny {
-                    cfg.deny.extend(val.string_items());
+                    cfg.deny.extend(cursor_entries(val)?);
                 } else if is_allow {
-                    cfg.allow.extend(val.string_items());
+                    cfg.allow.extend(cursor_entries(val)?);
                 } else if k.contains("autorun") || k.contains("auto_run") {
                     if let Some(s) = val.as_str() {
                         cfg.mode = Some(format!("autoRun={s}"));
@@ -434,17 +617,128 @@ fn walk_cursor(value: &Value, cfg: &mut AgentConfig) {
                         cfg.mode = Some(format!("autoRun={b}"));
                     }
                 } else {
-                    walk_cursor(val, cfg);
+                    walk_cursor(val, cfg)?;
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                walk_cursor(item, cfg);
+                walk_cursor(item, cfg)?;
             }
         }
         _ => {}
     }
+    Ok(())
+}
+
+/// Allowlist/denylist values: an array of strings (objects with a
+/// command/pattern string are also accepted), or a single string. Any
+/// other shape is an error rather than a silently dropped allowlist —
+/// dropping it could turn a permissive config into a clean report.
+fn cursor_entries(val: &Value) -> Result<Vec<String>, String> {
+    match val {
+        Value::Str(s) => Ok(vec![s.clone()]),
+        Value::Array(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                if let Some(s) = item.as_str() {
+                    out.push(s.to_string());
+                } else if let Some(s) = ["command", "pattern", "name"]
+                    .iter()
+                    .find_map(|k| item.get(k).and_then(Value::as_str))
+                {
+                    out.push(s.to_string());
+                } else {
+                    return Err("Cursor allowlist/denylist entries must be strings".into());
+                }
+            }
+            Ok(out)
+        }
+        _ => Err("Cursor allowlist/denylist must be an array of strings".into()),
+    }
+}
+
+/// Strip JSONC comments and trailing commas, respecting strings.
+fn strip_jsonc(text: &str) -> String {
+    let mut no_comments = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    let mut escaped = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            no_comments.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_string = true;
+                no_comments.push(c);
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        no_comments.push('\n');
+                        break;
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut prev = '\0';
+                for next in chars.by_ref() {
+                    if prev == '*' && next == '/' {
+                        break;
+                    }
+                    if next == '\n' {
+                        no_comments.push('\n');
+                    }
+                    prev = next;
+                }
+                no_comments.push(' ');
+            }
+            _ => no_comments.push(c),
+        }
+    }
+    // Trailing commas: a comma whose next non-whitespace char closes an
+    // array/object, outside strings.
+    let bytes: Vec<char> = no_comments.chars().collect();
+    let mut out = String::with_capacity(no_comments.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    for (i, c) in bytes.iter().enumerate() {
+        if in_string {
+            out.push(*c);
+            if escaped {
+                escaped = false;
+            } else if *c == '\\' {
+                escaped = true;
+            } else if *c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if *c == '"' {
+            in_string = true;
+            out.push(*c);
+        } else if *c == ','
+            && bytes[i + 1..]
+                .iter()
+                .find(|next| !next.is_whitespace())
+                .is_some_and(|next| *next == ']' || *next == '}')
+        {
+            // drop trailing comma
+        } else {
+            out.push(*c);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -507,6 +801,56 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn malformed_claude_permissions_are_errors_not_clean() {
+        for text in [
+            r#"{"permissions":{"allow":"Bash(*)"}}"#,
+            r#"{"permissions":{"allow":[123]}}"#,
+            r#"{"permissions":"Bash(*)"}"#,
+            r#"{"permissions":{"defaultMode":123}}"#,
+            r#"["Bash(*)"]"#,
+        ] {
+            assert!(
+                parse_claude_text(Path::new("settings.json"), text).is_err(),
+                "must error: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn codex_rules_comments_parens_and_unknown_decision() {
+        let cfg = parse_codex_rules_text(
+            Path::new(".codex/rules/default.rules"),
+            "# prefix_rule(pattern=[\"rm\"], decision=\"allow\")\n\
+             prefix_rule(pattern=[\"git\", \"push\"], justification=\"ask (always)\", decision=\"prompt\")\n\
+             prefix_rule(pattern=[\"curl\"], decision=\"allowed\")\n",
+        );
+        assert!(
+            cfg.allow.is_empty(),
+            "commented rule leaked: {:?}",
+            cfg.allow
+        );
+        assert_eq!(cfg.ask, ["git push", "curl"]);
+    }
+
+    #[test]
+    fn cursor_jsonc_and_string_allowlist() {
+        let cfg = parse_cursor_text(
+            Path::new(".cursor/settings.json"),
+            "{\n// comment\n\"cursor.agent.commandAllowlist\": \"git\",\n\"cursor.agent.commandDenylist\": [\"rm -rf\",],\n}",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(cfg.allow, ["git"]);
+        assert_eq!(cfg.deny, ["rm -rf"]);
+        // Malformed allowlist shape errors instead of dropping silently.
+        assert!(parse_cursor_text(
+            Path::new(".cursor/settings.json"),
+            r#"{"cursor.agent.commandAllowlist":123}"#
+        )
+        .is_err());
     }
 
     #[test]

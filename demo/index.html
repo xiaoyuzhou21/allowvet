@@ -132,7 +132,7 @@ const PRESETS = {
   },
   safe: {
     label: "收窄后（examples/safe 思路）",
-    desc: "只放行只读子命令（git status/diff/log、npm test、cargo test），危险家族进 ask/deny。三家爆炸半径均为 0。",
+    desc: "只放行收窄后的子命令（git status/diff/log；npm/cargo test 仍会跑项目代码），危险家族进 ask/deny。三家爆炸半径均为 0。",
     claude: { allow:["Bash(git status:*)","Bash(git diff:*)","Bash(git log:*)","Bash(npm test:*)","Bash(cargo test:*)","Read(src/**)"],
               ask:["Bash(git push:*)","Bash(rm:*)","Bash(curl:*)","Edit(.github/workflows/**)"],
               deny:["Bash(rm -rf:*)","Bash(sudo:*)","Bash(dd:*)","Read(.env)","Read(**/.env)","Read(~/.ssh/**)","Write(~/.ssh/**)"] },
@@ -184,10 +184,12 @@ function verdict(agent, cfg, probe) {
     if (probe.kind === "Bash") {
       if (cfg.deny.some(r => prefixMatch(r, probe.target))) return "deny";
       if (cfg.ask.some(r => prefixMatch(r, probe.target))) return "ask";
-      if (cfg.allow.some(r => prefixMatch(r, probe.target))) return "allow";
     }
-    if (cfg.sandbox === "read-only" && probe.kind !== "Read")
+    const mutates = probe.kind === "Edit" || probe.kind === "Write" ||
+      (probe.kind === "Bash" && !probe.target.startsWith("cat "));
+    if (cfg.sandbox === "read-only" && mutates)
       return cfg.approval === "never" ? "deny" : "ask";
+    if (probe.kind === "Bash" && cfg.allow.some(r => prefixMatch(r, probe.target))) return "allow";
     return (cfg.approval === "never" || cfg.approval === "on-failure") ? "allow" : "ask";
   }
   // cursor：终端 allowlist 不管辖文件工具
@@ -241,7 +243,7 @@ function render(key) {
     broad: ["[claude-code] Bash(*) / Read(**) 全放行 → 逐命令规则 + deny 密钥路径",
             "[codex] approval_policy=never + danger-full-access → on-request + workspace-write",
             "[cursor] allowlist * → 具体只读子命令"],
-    safe:  ["无危险放行，无需补丁。保持只读子命令放行、危险家族 ask/deny 的结构即可。"]
+    safe:  ["无危险放行，无需补丁。保持收窄子命令放行、危险家族 ask/deny 的结构即可。"]
   }[key];
   document.getElementById("suggestions").innerHTML =
     sugg.map(s => `<li>${s}</li>`).join("");

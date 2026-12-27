@@ -35,7 +35,8 @@ cargo build --release
 ```
 
 退出码：`0` 无危险探针被无提示放行，`1` 至少一条被放行，
-`2` 错误（用法错误、配置无效、找不到配置）。可直接用作提交了
+`2` 错误（用法错误、配置无效——包括畸形的 `permissions` 形状，
+绝不静默读成「无规则」——或找不到配置）。可直接用作提交了
 agent 配置的仓库的 CI / pre-commit 门禁。
 
 ## 读什么
@@ -44,7 +45,7 @@ agent 配置的仓库的 CI / pre-commit 门禁。
 | --- | --- | --- |
 | Claude Code | `.claude/settings.json`、`settings.local.json`、`settings.*.json` | `permissions.allow/ask/deny`、`Bash(...)`/`Read(...)`/`Edit(...)` 规则、`defaultMode` |
 | Codex | `.codex/config.toml`、`.codex/rules/*.rules` | 尽力解析：`approval_policy`、`sandbox_mode`、`prefix_rule(pattern=[...], decision=...)` |
-| Cursor | `.cursor/*.json`、带 `cursor.*` 键的 `.vscode/settings.json` | 尽力解析：可识别设置键下的 allowlist/denylist 字符串数组 |
+| Cursor | `.cursor/*.json`、带 `cursor.*` 键的 `.vscode/settings.json` | 尽力解析：可识别设置键下的 allowlist/denylist 字符串数组、auto-run 模式；容忍 JSONC 注释/尾逗号 |
 
 `scan [path]` 接受项目目录（自动发现，含向下几层寻找
 `.claude/.codex/.cursor`）或单个配置文件。全程只读：allowvet
@@ -126,9 +127,16 @@ Agent Skill 在 [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md)，
 - **沙箱/网络只粗粒度建模**（Codex 的
   `read-only`/`danger-full-access`）；操作系统权限、容器边界、
   网络出口策略不在范围内。
+- **默认模式行为是粗粒度的。** 真实 agent 即使没有任何 allow
+  规则，也可能无提示运行某些只读/工作区内动作（尤其 Codex 沙箱
+  模式，`on-request` 不等于「什么都弹窗」）。allowvet 把未匹配
+  探针建模为 `ask`（模式另有说明除外），所以干净结果——尤其对
+  默认 Codex 配置——不证明什么都不会无提示运行。
 - **密钥打码是启发式。** 已知 token 前缀、`key=value` 形式、
-  长不透明串会打码；规则里格式罕见的密钥仍可能被回显。报告
-  在你亲眼看过之前按敏感信息对待。
+  `Authorization: Bearer/Basic …` 与 API-key 头、`--token` 类
+  标志值、URL userinfo 密码、JWT、长不透明串会打码；规则里
+  格式罕见的密钥仍可能被回显。报告在你亲眼看过之前按敏感
+  信息对待。
 
 ## 示例
 
