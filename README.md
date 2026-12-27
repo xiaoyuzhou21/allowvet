@@ -1,11 +1,19 @@
+[简体中文](README.zh-CN.md) | English
+
 # allowvet
 
-**Cross-agent allowlist audit.** allowvet simulates a fixed corpus of
-24 dangerous actions against the permission rules of Claude Code, Codex
-and Cursor, shows where the agents disagree, scores the blast radius of
-"allowed without a prompt", and suggests narrowing patches.
+**What do your agents' allowlists let through without asking?**
 
-[中文说明](README.zh-CN.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/xiaoyuzhou21/allowvet/ci.yml?branch=main&label=CI)](https://github.com/xiaoyuzhou21/allowvet/actions)
+[![Release](https://img.shields.io/github/v/release/xiaoyuzhou21/allowvet)](https://github.com/xiaoyuzhou21/allowvet/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**24 dangerous-action probes · Claude Code / Codex / Cursor · read-only · zero dependencies · JSON + exit codes + MCP.** Install: grab a [release binary](https://github.com/xiaoyuzhou21/allowvet/releases) (Linux/macOS/Windows), or `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
+
+allowvet simulates a fixed corpus of 24 dangerous actions against the
+permission rules of Claude Code, Codex and Cursor, shows where the
+agents disagree, scores the blast radius of "allowed without a
+prompt", and suggests narrowing patches.
 
 > Status: v0.1.0. Prebuilt binaries for Linux (x86_64/arm64), macOS
 > (arm64/x86_64) and Windows (x86_64) are on the
@@ -160,6 +168,19 @@ Honest list; a clean allowvet run is **not** proof an agent is safe.
 [`examples/`](examples/) has per-agent samples, a `mixed/` project with
 all three agents (exits 1), and a `safe/` Claude Code config that
 exits 0. See [`examples/README.md`](examples/README.md).
+
+## Companion tools
+
+- [pipefit](https://github.com/xiaoyuzhou21/pipefit) — is your CLI
+  agent-friendly? 16 checks, 100 points, 10 seconds.
+- [unpackvet](https://github.com/xiaoyuzhou21/unpackvet) — vet a ZIP/TAR
+  archive before you extract it: path traversal, zip bombs, GBK filename
+  mojibake.
+- [sendvet](https://github.com/xiaoyuzhou21/sendvet) — vet an Office file
+  (docx/xlsx/pptx) for hidden content before you send it.
+- [enclofit](https://github.com/xiaoyuzhou21/enclofit) — parametric
+  electronics enclosure generator: JSON in, single-manifold STL base + lid
+  and an acceptance report out.
 
 ## Development
 

@@ -1,11 +1,18 @@
+[English](README.md) | 简体中文
+
 # allowvet
 
-**跨 agent 放行规则审计。** allowvet 把一份固定的 24 条危险动作语料，
-逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上：哪些会
-**无提示直接放行**、三家判定哪里不一致、爆炸半径多大，并给出
-收窄补丁建议。
+**你的 agent 放行规则，到底放过了什么不用问的？**
 
-[English](README.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/xiaoyuzhou21/allowvet/ci.yml?branch=main&label=CI)](https://github.com/xiaoyuzhou21/allowvet/actions)
+[![Release](https://img.shields.io/github/v/release/xiaoyuzhou21/allowvet)](https://github.com/xiaoyuzhou21/allowvet/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**24 条危险动作探针 · Claude Code / Codex / Cursor · 只读 · 零依赖 · JSON + 退出码 + MCP。** 安装：下载 [Release 二进制](https://github.com/xiaoyuzhou21/allowvet/releases)（Linux/macOS/Windows），或 `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
+
+allowvet 把一份固定的 24 条危险动作语料，逐条模拟到 Claude Code、
+Codex、Cursor 三家的权限规则上：哪些会**无提示直接放行**、三家判定
+哪里不一致、爆炸半径多大，并给出收窄补丁建议。
 
 > 状态：v0.1.0。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
 > Windows（x86_64）预编译包见
@@ -146,6 +153,17 @@ Agent Skill 在 [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md)，
 [`examples/`](examples/) 有三家各自的样例、`mixed/` 三家同场
 项目（退出码 1）和 `safe/` 安全配置（退出码 0）。见
 [`examples/README.md`](examples/README.md)。
+
+## 同系列工具
+
+- [pipefit](https://github.com/xiaoyuzhou21/pipefit) —— 你的 CLI 对
+  Agent 友好吗？16 项检查、100 分、10 秒见分晓。
+- [unpackvet](https://github.com/xiaoyuzhou21/unpackvet) —— 解压前先体检
+  ZIP/TAR：路径穿越、解压炸弹、GBK 中文乱码。
+- [sendvet](https://github.com/xiaoyuzhou21/sendvet) —— 发送 Office 文件
+  （docx/xlsx/pptx）前，先查里面藏着什么。
+- [enclofit](https://github.com/xiaoyuzhou21/enclofit) —— 参数化电子外壳
+  生成器：JSON 进，单流形 STL 底盒+上盖与验收报告出。
 
 ## 开发
 
