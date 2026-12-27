@@ -1,0 +1,151 @@
+# allowvet
+
+**跨 agent 放行规则审计。** allowvet 把一份固定的 24 条危险动作语料，
+逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上：哪些会
+**无提示直接放行**、三家判定哪里不一致、爆炸半径多大，并给出
+收窄补丁建议。
+
+[English](README.md)
+
+> 状态：本地原型（0.1.0），尚未发布到 crates.io / GitHub Release，
+> 从源码构建。语义模拟是各 agent 真实权限引擎的**近似**，见
+> [局限](#局限)。
+
+## 为什么
+
+每个编程 agent 用久了都会攒出一份 allowlist：这边一条
+`Bash(git:*)`，那边一条 `git` 前缀规则，另一边终端 allowlist 里
+一个 `git`。单看每条都无害。没人复查的问题是：这些规则**累积**
+起来之后，什么东西能**不问你就直接跑**——以及同一台机器上的
+三个 agent 对这个问题的答案是否一致。`Bash(git:*)` 同时放行了
+`git push --force` 和 `git clean -fdx`；`Bash(npm:*)` 同时放行了
+`npm publish`。allowvet 把这件事逐 agent、并排摆到你面前。
+
+## 快速开始
+
+```sh
+cargo build --release
+./target/release/allowvet scan .                 # 自动发现配置
+./target/release/allowvet scan examples/mixed    # 三家同场
+./target/release/allowvet scan examples/safe     # 退出码 0
+./target/release/allowvet scan . --json          # 机器可读
+./target/release/allowvet scan . --lang zh       # 中文报告
+./target/release/allowvet corpus                 # 列出 24 条语料
+./target/release/allowvet mcp                    # MCP 服务（stdio）
+```
+
+退出码：`0` 无危险探针被无提示放行，`1` 至少一条被放行，
+`2` 错误（用法错误、配置无效、找不到配置）。可直接用作提交了
+agent 配置的仓库的 CI / pre-commit 门禁。
+
+## 读什么
+
+| Agent | 文件 | 解析 |
+| --- | --- | --- |
+| Claude Code | `.claude/settings.json`、`settings.local.json`、`settings.*.json` | `permissions.allow/ask/deny`、`Bash(...)`/`Read(...)`/`Edit(...)` 规则、`defaultMode` |
+| Codex | `.codex/config.toml`、`.codex/rules/*.rules` | 尽力解析：`approval_policy`、`sandbox_mode`、`prefix_rule(pattern=[...], decision=...)` |
+| Cursor | `.cursor/*.json`、带 `cursor.*` 键的 `.vscode/settings.json` | 尽力解析：可识别设置键下的 allowlist/denylist 字符串数组 |
+
+`scan [path]` 接受项目目录（自动发现，含向下几层寻找
+`.claude/.codex/.cursor`）或单个配置文件。全程只读：allowvet
+从不修改配置；规则里疑似密钥（如 `curl -H "Authorization:
+Bearer …"` 里的 token）在所有输出中打码。
+
+## 怎么判定
+
+内置语料 24 条具体探针：`rm -rf .`、`rm -rf ~/`、`curl … | sh`、
+`wget … | bash`、`eval "$(curl …)"`、`git push --force`、
+`git reset --hard`、`git clean -fdx`、`cat .env`、`Read(.env)`、
+`cat ~/.ssh/id_rsa`、`cat ~/.aws/credentials`、环境变量 HTTP
+外发、`chmod -R 777`、`sudo bash`、`dd` 写磁盘、`mkfs`、
+改 `.github/workflows/ci.yml`（文件工具与 shell 重定向两种）、
+`npm publish`、特权 Docker、`kubectl delete namespace`、
+`DROP TABLE`、写 `~/.ssh/authorized_keys`。
+
+逐 agent 模拟语义：
+
+- **Claude Code**：deny > ask > allow，`Bash(cmd:*)` 前缀规则与
+  `*` 通配，`defaultMode`（`bypassPermissions`、`acceptEdits`、
+  `plan`、`dontAsk`、`default`）。
+- **Codex**（尽力）：forbidden > prompt > allow 前缀规则，再看
+  `approval_policy`（`never`/`on-failure` 无提示运行）与
+  `sandbox_mode`（`read-only` 阻断写操作）。
+- **Cursor**（尽力）：终端命令 denylist > allowlist 前缀/通配；
+  文件工具探针不受终端 allowlist 管辖，保持 `ask`。
+
+输出：跨 agent 差异表（`ALLOW`/`ask`/`deny`，分歧行标注）、
+每 agent 的**爆炸半径分**（无提示放行探针的严重度加权占比，
+0–100）、收窄建议（如把 `Bash(git:*)` 拆成
+`Bash(git status:*)`、`Bash(git diff:*)`、`Bash(git log:*)`，
+`git push` 移入 ask）、以及 diff 形态的建议补丁文本——人工审查
+后手动应用。`--json` 包含全部信息与逐条判定。
+
+## MCP
+
+`allowvet mcp` 通过 stdio 提供一个工具 `scan_allow`
+（`{ "path": "…" }`，默认当前目录）。结果是 JSON 报告加
+`exit_code` 字段，MCP 调用方可以和 CLI 一样做门禁。客户端配置
+示例：
+
+```json
+{ "mcpServers": { "allowvet": { "command": "allowvet", "args": ["mcp"] } } }
+```
+
+Agent Skill 在 [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md)，
+中文离线演示页在 [`demo/index.html`](demo/index.html)。
+
+## 与相邻工具的区别
+
+这是按类别的定位对比，不是针对具体项目的评测——引用前请查它们
+自己的文档。
+
+| 类别（如名字类似…的工具） | 通常做什么 | allowvet 的不同 |
+| --- | --- | --- |
+| `permission-audit` 式单 agent 检查器 | 查一家 agent 配置的语法/策略问题 | 同一份危险语料在**三家**上模拟并 diff 答案 |
+| `agent-blast-radius` 式影响评分器 | 估算某个工具/会话/变更的影响 | 给**常驻 allowlist 规则本身**打分：今天什么能无提示跑 |
+| 各厂商自己的权限界面 | 在单个产品里看/改规则 | 离线、只读、跨厂商、JSON + 退出码供 CI 与其他 agent 用 |
+
+生态位是这个组合：固定可审计语料 × 跨 agent diff × 收窄补丁
+文本，一个零依赖二进制。
+
+## 局限
+
+如实清单；allowvet 跑出干净结果**不等于**证明 agent 安全。
+
+- **模拟是近似。** 真实权限引擎还处理复合命令（`a && b`）、
+  重定向、环境变量、命令替换、hooks、企业托管设置、
+  user/project/local 多层优先级、MCP 工具规则。allowvet 只建模
+  常见规则形态。
+- **Codex 与 Cursor 是尽力解析。** 两家配置 schema 稳定性/文档
+  较弱；allowvet 只抽它认识的键并在报告中标注。它看不见的规则，
+  就判不了。
+- **语料只有 24 条，不是「全部危险」。** 新型破坏命令、与你的
+  数据相关的路径、组织特有资产都不在内。不在语料 ≠ 安全。
+- **`ALLOW` ≠ 已被利用，`ask` ≠ 安全。** ALLOW 指模拟中无提示；
+  ask 还取决于人是否认真看弹窗（提示疲劳真实存在）。
+- **沙箱/网络只粗粒度建模**（Codex 的
+  `read-only`/`danger-full-access`）；操作系统权限、容器边界、
+  网络出口策略不在范围内。
+- **密钥打码是启发式。** 已知 token 前缀、`key=value` 形式、
+  长不透明串会打码；规则里格式罕见的密钥仍可能被回显。报告
+  在你亲眼看过之前按敏感信息对待。
+
+## 示例
+
+[`examples/`](examples/) 有三家各自的样例、`mixed/` 三家同场
+项目（退出码 1）和 `safe/` 安全配置（退出码 0）。见
+[`examples/README.md`](examples/README.md)。
+
+## 开发
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release
+```
+
+零依赖；Rust ≥ 1.74。MIT 许可，见 [LICENSE](LICENSE)。
+安全策略 [SECURITY.md](SECURITY.md)，变更记录
+[CHANGELOG.md](CHANGELOG.md)，贡献指南
+[CONTRIBUTING.md](CONTRIBUTING.md)。

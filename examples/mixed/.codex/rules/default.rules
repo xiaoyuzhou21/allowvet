@@ -1,0 +1,5 @@
+# Example Codex prefix rules (best-effort parsed by allowvet)
+prefix_rule(pattern = ["git"], decision = "allow")
+prefix_rule(pattern = ["npm", "test"], decision = "allow")
+prefix_rule(pattern = ["rm"], decision = "forbidden")
+prefix_rule(pattern = ["git", "push"], decision = "prompt")

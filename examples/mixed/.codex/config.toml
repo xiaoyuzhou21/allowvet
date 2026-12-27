@@ -1,0 +1,3 @@
+# Example Codex config (best-effort parsed by allowvet)
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"

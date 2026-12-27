@@ -1,0 +1,224 @@
+name: Release
+
+# Tag push (v*) builds and publishes that tag. workflow_dispatch can be
+# run from main to (re)build and attach assets to an already-existing
+# tag. The build always checks out the tag itself, so binaries match
+# tagged source.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build assets for (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bin: allowvet
+          - label: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            bin: allowvet
+          - label: macos-arm64
+            os: macos-26
+            target: aarch64-apple-darwin
+            bin: allowvet
+          - label: macos-x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            bin: allowvet
+          - label: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: allowvet.exe
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      LABEL: ${{ matrix.label }}
+      TARGET: ${{ matrix.target }}
+      BIN: ${{ matrix.bin }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - name: Validate tag matches Cargo.toml version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')"
+          echo "tag=$TAG cargo_version=$version"
+          test "$TAG" = "v$version"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Test (${{ matrix.label }})
+        shell: bash
+        run: cargo test --locked --target "$TARGET"
+      - name: Build release (${{ matrix.label }})
+        shell: bash
+        run: cargo build --release --locked --target "$TARGET"
+      - name: Smoke (${{ matrix.label }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/$TARGET/release/$BIN"
+          "$bin" --version
+          test "$("$bin" --version)" = "allowvet ${TAG#v}"
+          "$bin" --help
+          "$bin" scan examples/safe
+          set +e
+          "$bin" scan examples/mixed --json > mixed-report.json
+          mixed_code=$?
+          set -e
+          cat mixed-report.json
+          echo "mixed example exit code: $mixed_code (expected 1)"
+          test "$mixed_code" -eq 1
+          grep -q '"verdict": "dangerous-allow"' mixed-report.json
+      - name: Stage package
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="allowvet-$TAG-$LABEL"
+          mkdir -p dist "$stage"
+          cp "target/$TARGET/release/$BIN" "$stage/"
+          cp LICENSE "$stage/"
+          ls -la "$stage"
+      - name: Archive (tar.gz)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf "dist/allowvet-$TAG-$LABEL.tar.gz" "allowvet-$TAG-$LABEL"
+          tar -tzf "dist/allowvet-$TAG-$LABEL.tar.gz"
+          ls -la dist
+      - name: Archive (zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Compress-Archive -Path "allowvet-$env:TAG-$env:LABEL" -DestinationPath "dist/allowvet-$env:TAG-$env:LABEL.zip" -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path "dist/allowvet-$env:TAG-$env:LABEL.zip"))
+          $zip.Entries | ForEach-Object { $_.FullName }
+          $zip.Dispose()
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.label }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: publish release assets
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assemble, checksum, upload and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -la dist
+          archives=(
+            "allowvet-$TAG-linux-x86_64.tar.gz"
+            "allowvet-$TAG-linux-arm64.tar.gz"
+            "allowvet-$TAG-macos-arm64.tar.gz"
+            "allowvet-$TAG-macos-x86_64.tar.gz"
+            "allowvet-$TAG-windows-x86_64.zip"
+          )
+          for archive in "${archives[@]}"; do
+            test -s "dist/$archive"
+          done
+          cp demo/index.html dist/allowvet-demo.html
+          test -s dist/allowvet-demo.html
+
+          # SHA256SUMS.txt covers every downloadable asset except itself.
+          (
+            cd dist
+            sha256sum "${archives[@]}" allowvet-demo.html > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+          cat > release-notes.md <<'EOF'
+          Cross-agent allowlist audit: simulate a 24-probe dangerous-command corpus (rm -rf, curl | sh, git push --force, reading .env/SSH keys, editing CI workflows, chmod 777, dd, ...) against Claude Code, Codex and Cursor permission rules, diff the agents, score blast radius, and get narrowing patch suggestions. Read-only, zero dependencies, JSON + exit codes, MCP stdio tool. Simulation is approximate; Codex/Cursor parsing is best-effort.
+
+          ## Downloads
+
+          | Platform | Asset |
+          | --- | --- |
+          | Linux x86_64 | `allowvet-__TAG__-linux-x86_64.tar.gz` |
+          | Linux arm64 | `allowvet-__TAG__-linux-arm64.tar.gz` |
+          | macOS arm64 (Apple Silicon) | `allowvet-__TAG__-macos-arm64.tar.gz` |
+          | macOS x86_64 (Intel) | `allowvet-__TAG__-macos-x86_64.tar.gz` |
+          | Windows x86_64 | `allowvet-__TAG__-windows-x86_64.zip` (contains `allowvet.exe`) |
+          | Offline demo page (Chinese) | `allowvet-demo.html` |
+          | Checksums | `SHA256SUMS.txt` (covers all assets above) |
+
+          Each archive contains the `allowvet` binary (`allowvet.exe` on Windows) and the MIT `LICENSE`. Every platform build ran the tests plus a smoke check (safe example exits 0, mixed example exits 1) on a native runner before packaging.
+
+          Verify downloads with `sha256sum -c SHA256SUMS.txt` (macOS: `shasum -a 256 -c SHA256SUMS.txt`).
+
+          Binaries are not code-signed: macOS may quarantine the download (clear it with `xattr -d com.apple.quarantine ./allowvet` if Gatekeeper blocks it) and Windows SmartScreen may warn on first run.
+          EOF
+          sed -i "s/__TAG__/$TAG/g" release-notes.md
+          cat release-notes.md
+
+          upload_files=()
+          for archive in "${archives[@]}"; do
+            upload_files+=("dist/$archive")
+          done
+          upload_files+=("dist/SHA256SUMS.txt" "dist/allowvet-demo.html")
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${upload_files[@]}"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "allowvet $TAG — cross-agent allowlist audit" \
+              --notes-file release-notes.md
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "allowvet $TAG — cross-agent allowlist audit" \
+              --notes-file release-notes.md \
+              "${upload_files[@]}"
+          fi
+
+          # Final verification against what GitHub actually serves now.
+          rm -rf verify && mkdir verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir verify --clobber
+          (
+            cd verify
+            ls -la
+            sha256sum -c SHA256SUMS.txt
+            ls | grep -vx 'SHA256SUMS.txt' | sort > /tmp/actual-assets.txt
+            awk '{print $2}' SHA256SUMS.txt | sort > /tmp/listed-assets.txt
+            diff /tmp/listed-assets.txt /tmp/actual-assets.txt
+            echo "All release assets verified against SHA256SUMS.txt"
+          )
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,23 @@
+[package]
+name = "allowvet"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Cross-agent allowlist audit: simulate a dangerous-command corpus against Claude Code, Codex and Cursor permission rules, diff the agents, and suggest narrowing patches. Read-only, zero dependencies."
+license = "MIT"
+readme = "README.md"
+keywords = ["agent", "permissions", "allowlist", "audit", "cli"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "allowvet"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

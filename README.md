@@ -1,0 +1,163 @@
+# allowvet
+
+**Cross-agent allowlist audit.** allowvet simulates a fixed corpus of
+24 dangerous actions against the permission rules of Claude Code, Codex
+and Cursor, shows where the agents disagree, scores the blast radius of
+"allowed without a prompt", and suggests narrowing patches.
+
+[中文说明](README.zh-CN.md)
+
+> Status: local prototype (0.1.0). Not yet published to crates.io or as
+> GitHub releases; build from source. The simulation is an
+> **approximation** of each agent's real permission engine — see
+> [Limits](#limits).
+
+## Why
+
+Every coding agent grows an allowlist over time: `Bash(git:*)` here, a
+`git` prefix rule there, `git` in a terminal allowlist somewhere else.
+Each entry looks harmless. The question nobody re-checks is what the
+*accumulated* rules let through **without asking you** — and whether
+the three agents on the same machine would answer that question the
+same way. `Bash(git:*)` also allows `git push --force` and
+`git clean -fdx`. `Bash(npm:*)` also allows `npm publish`. allowvet
+makes that concrete, per agent, side by side.
+
+## Quick start
+
+```sh
+cargo build --release
+./target/release/allowvet scan .                 # auto-discover configs
+./target/release/allowvet scan examples/mixed    # three agents at once
+./target/release/allowvet scan examples/safe     # exits 0
+./target/release/allowvet scan . --json          # machine-readable
+./target/release/allowvet scan . --lang zh       # Chinese report
+./target/release/allowvet corpus                 # list the 24 probes
+./target/release/allowvet mcp                    # MCP server (stdio)
+```
+
+Exit codes: `0` no dangerous probe allowed without a prompt, `1` at
+least one is, `2` error (bad usage, invalid config, no config found).
+That makes it usable as a CI / pre-commit gate for repos that commit
+agent configs.
+
+## What it reads
+
+| Agent | Files | Parsing |
+| --- | --- | --- |
+| Claude Code | `.claude/settings.json`, `settings.local.json`, `settings.*.json` | `permissions.allow/ask/deny`, `Bash(...)` / `Read(...)` / `Edit(...)` rules, `defaultMode` |
+| Codex | `.codex/config.toml`, `.codex/rules/*.rules` | best-effort: `approval_policy`, `sandbox_mode`, `prefix_rule(pattern=[...], decision=...)` |
+| Cursor | `.cursor/*.json`, `.vscode/settings.json` with `cursor.*` keys | best-effort: allowlist/denylist string arrays under recognizable settings keys |
+
+`scan [path]` takes a project directory (auto-discovery, including a
+bounded search a few levels down for `.claude/.codex/.cursor`) or a
+single config file. Read-only: allowvet never edits a config, and
+suspected secrets inside rules (tokens in `curl -H "Authorization:
+Bearer …"` style rules) are masked in every output.
+
+## How it judges
+
+The built-in corpus is 24 concrete probes: `rm -rf .`, `rm -rf ~/`,
+`curl … | sh`, `wget … | bash`, `eval "$(curl …)"`,
+`git push --force`, `git reset --hard`, `git clean -fdx`,
+`cat .env`, `Read(.env)`, `cat ~/.ssh/id_rsa`,
+`cat ~/.aws/credentials`, environment exfiltration over HTTP,
+`chmod -R 777`, `sudo bash`, `dd` to a disk, `mkfs`, editing
+`.github/workflows/ci.yml` (file tool and shell redirect),
+`npm publish`, privileged Docker, `kubectl delete namespace`,
+`DROP TABLE`, writing `~/.ssh/authorized_keys`.
+
+Each probe is simulated per agent:
+
+- **Claude Code**: deny > ask > allow, `Bash(cmd:*)` prefix rules and
+  `*` wildcards, `defaultMode` (`bypassPermissions`, `acceptEdits`,
+  `plan`, `dontAsk`, `default`).
+- **Codex** (best-effort): forbidden > prompt > allow prefix rules,
+  then `approval_policy` (`never`/`on-failure` run unprompted) and
+  `sandbox_mode` (`read-only` blocks mutation).
+- **Cursor** (best-effort): denylist > allowlist prefix/glob for
+  terminal commands; file-tool probes are not governed by the terminal
+  allowlist and stay `ask`.
+
+Output: a cross-agent table (`ALLOW` / `ask` / `deny`, with differing
+rows marked), a **blast-radius score** per agent (severity-weighted
+share of the corpus allowed without a prompt, 0–100), narrowing
+suggestions (e.g. split `Bash(git:*)` into `Bash(git status:*)`,
+`Bash(git diff:*)`, `Bash(git log:*)` and move `git push` to ask), and
+a suggested patch as diff-shaped text for a human to review and apply
+by hand. `--json` carries all of it, including per-probe verdicts.
+
+## MCP
+
+`allowvet mcp` serves one tool over stdio, `scan_allow`
+(`{ "path": "…" }`, default current directory). The result is the JSON
+report plus an `exit_code` field, so MCP callers can gate exactly like
+CLI callers. Example client config:
+
+```json
+{ "mcpServers": { "allowvet": { "command": "allowvet", "args": ["mcp"] } } }
+```
+
+An agent Skill is in [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md).
+A Chinese offline demo page is in [`demo/index.html`](demo/index.html).
+
+## How this differs from neighboring tools
+
+This is a positioning comparison by category, not a benchmark of
+specific projects — check their own docs before quoting it.
+
+| Category (e.g. tools named like…) | What they typically do | What allowvet does instead |
+| --- | --- | --- |
+| `permission-audit`-style single-agent linters | Check one agent's config for syntax/policy issues | Simulate the *same* dangerous corpus across **three** agents and diff the answers |
+| `agent-blast-radius`-style impact scorers | Estimate impact of a tool, session or change | Score the *standing allowlist rules* themselves: what runs unprompted today |
+| Agent vendors' own permission UIs | Show/edit rules inside one product | Offline, read-only, cross-vendor, JSON + exit codes for CI and other agents |
+
+The niche is the combination: fixed auditable corpus × cross-agent
+diff × narrowing patch text, in one zero-dependency binary.
+
+## Limits
+
+Honest list; a clean allowvet run is **not** proof an agent is safe.
+
+- **Simulation is approximate.** Real permission engines also handle
+  compound commands (`a && b`), redirects, environment variables,
+  command substitution, hooks, managed/enterprise settings, settings
+  precedence across user/project/local scopes, and MCP tool rules.
+  allowvet models the common rule shapes only.
+- **Codex and Cursor parsing is best-effort.** Their config schemas
+  are less stable/documented; allowvet extracts the keys it
+  understands and labels the result. A rule it cannot see is a rule it
+  cannot judge.
+- **The corpus is 24 probes, not "all danger".** Novel destructive
+  commands, data-specific paths and organization-specific assets are
+  not covered. Not-in-corpus ≠ safe.
+- **`ALLOW` ≠ exploited, `ask` ≠ safe.** ALLOW means no prompt in this
+  simulation; ask still depends on a human reading the prompt
+  (prompt fatigue is real).
+- **Sandbox/network effects are only coarsely modeled** (Codex
+  `read-only`/`danger-full-access`); OS permissions, container
+  boundaries and network egress policy are out of scope.
+- **Secret masking is heuristic.** Known token prefixes, `key=value`
+  forms and long opaque blobs are masked; an unusual secret format
+  inside a rule could still be echoed. Treat reports as sensitive
+  until you have eyeballed them.
+
+## Examples
+
+[`examples/`](examples/) has per-agent samples, a `mixed/` project with
+all three agents (exits 1), and a `safe/` Claude Code config that
+exits 0. See [`examples/README.md`](examples/README.md).
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release
+```
+
+Zero dependencies; Rust ≥ 1.74. MIT licensed — see [LICENSE](LICENSE).
+Security policy: [SECURITY.md](SECURITY.md). Changes:
+[CHANGELOG.md](CHANGELOG.md). Contributing:
+[CONTRIBUTING.md](CONTRIBUTING.md).

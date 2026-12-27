@@ -1,0 +1,10 @@
+{
+  "cursor.agent.commandAllowlist": [
+    "git",
+    "npm test",
+    "ls"
+  ],
+  "cursor.agent.commandDenylist": [
+    "rm -rf"
+  ]
+}

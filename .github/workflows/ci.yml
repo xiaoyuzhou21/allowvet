@@ -1,0 +1,23 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: smoke
+        run: |
+          ./target/release/allowvet --version
+          ./target/release/allowvet scan examples/safe
+          ./target/release/allowvet scan examples/mixed --json > mixed.json || test $? -eq 1
+          grep -q '"verdict": "dangerous-allow"' mixed.json
+          ./target/release/allowvet corpus | grep -q '24 probes'
