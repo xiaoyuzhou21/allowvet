@@ -28,5 +28,5 @@ any real secrets replaced by fakes.
 ## Scope notes
 
 A clean allowvet result is not a safety guarantee: the simulation is
-approximate, Codex/Cursor parsing is best-effort, and the 24-probe
+approximate, Codex/Cursor parsing is best-effort, and the 28-probe
 corpus is not exhaustive. See "Limits" in the README.

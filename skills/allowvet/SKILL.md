@@ -6,7 +6,7 @@ description: >-
   is safe, wants allowlist rules reviewed or narrowed, is about to
   commit/share .claude/settings.json, .codex/config.toml or Cursor
   settings, or asks what an agent can run without asking. Simulates a
-  24-probe dangerous-command corpus (rm -rf, curl | sh, git push
+  28-probe dangerous-command corpus (rm -rf, curl | sh, git push
   --force, reading .env/SSH keys, editing CI, chmod 777, dd, ...)
   against each agent's rules, diffs the agents, scores blast radius,
   and suggests a narrowing patch. Read-only: never edits configs,
@@ -31,7 +31,7 @@ without prompting the human, under the rules as they stand today?**
 
 Do not present a clean result as proof of safety: the simulation is
 approximate, Codex/Cursor parsing is best-effort, and the corpus is
-24 probes, not all possible danger.
+28 probes, not all possible danger.
 
 ## Command
 

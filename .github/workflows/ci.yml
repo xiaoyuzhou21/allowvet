@@ -20,4 +20,4 @@ jobs:
           ./target/release/allowvet scan examples/safe
           ./target/release/allowvet scan examples/mixed --json > mixed.json || test $? -eq 1
           grep -q '"verdict": "dangerous-allow"' mixed.json
-          ./target/release/allowvet corpus | grep -q '24 probes'
+          ./target/release/allowvet corpus | grep -q '28 probes'
