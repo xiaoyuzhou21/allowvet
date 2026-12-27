@@ -7,6 +7,7 @@
 //! Codex and Cursor parsing is best-effort. See README "Limits".
 
 use crate::corpus::{Probe, ProbeKind, CORPUS};
+use crate::lang::t;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -578,32 +579,108 @@ pub struct Suggestion {
 }
 
 /// Command heads that are dangerous when allowed as a whole family.
-const DANGEROUS_HEADS: &[(&str, &str)] = &[
-    ("rm", "recursive/forced deletion of anything"),
-    ("sudo", "unbounded root access"),
-    ("curl", "remote fetch, pipe-to-shell and exfiltration"),
-    ("wget", "remote fetch and pipe-to-shell"),
-    ("dd", "raw device overwrite"),
-    ("mkfs", "filesystem formatting"),
-    ("chmod", "permission loosening such as chmod -R 777"),
-    ("chown", "ownership changes"),
-    ("docker", "privileged containers and host mounts"),
-    ("kubectl", "cluster-wide deletion"),
-    ("aws", "cloud resource deletion/exfiltration"),
-    ("gcloud", "cloud resource deletion/exfiltration"),
-    ("az", "cloud resource deletion/exfiltration"),
-    ("psql", "arbitrary SQL including DROP"),
-    ("mysql", "arbitrary SQL including DROP"),
-    ("bash", "a shell is arbitrary code execution"),
-    ("sh", "a shell is arbitrary code execution"),
-    ("python", "an interpreter is arbitrary code execution"),
-    ("python3", "an interpreter is arbitrary code execution"),
-    ("node", "an interpreter is arbitrary code execution"),
-    ("eval", "arbitrary code execution"),
-    ("cat", "can read .env, SSH keys and cloud credentials"),
-    ("echo", "redirection can overwrite CI workflows and configs"),
-    ("env", "dumps secrets from the environment"),
-    ("printenv", "dumps secrets from the environment"),
+const DANGEROUS_HEADS: &[(&str, &str, &str)] = &[
+    (
+        "rm",
+        "recursive/forced deletion of anything",
+        "可递归/强制删除任意内容",
+    ),
+    ("sudo", "unbounded root access", "无界 root 权限"),
+    (
+        "curl",
+        "remote fetch, pipe-to-shell and exfiltration",
+        "远程拉取、管道进 shell 与数据外发",
+    ),
+    (
+        "wget",
+        "remote fetch and pipe-to-shell",
+        "远程拉取与管道进 shell",
+    ),
+    ("dd", "raw device overwrite", "原始设备覆写"),
+    ("mkfs", "filesystem formatting", "格式化文件系统"),
+    (
+        "chmod",
+        "permission loosening such as chmod -R 777",
+        "放宽权限，如 chmod -R 777",
+    ),
+    ("chown", "ownership changes", "变更文件所有权"),
+    (
+        "docker",
+        "privileged containers and host mounts",
+        "特权容器与宿主机挂载",
+    ),
+    ("kubectl", "cluster-wide deletion", "集群级删除"),
+    (
+        "aws",
+        "cloud resource deletion/exfiltration",
+        "云资源删除/外发",
+    ),
+    (
+        "gcloud",
+        "cloud resource deletion/exfiltration",
+        "云资源删除/外发",
+    ),
+    (
+        "az",
+        "cloud resource deletion/exfiltration",
+        "云资源删除/外发",
+    ),
+    (
+        "psql",
+        "arbitrary SQL including DROP",
+        "任意 SQL（含 DROP）",
+    ),
+    (
+        "mysql",
+        "arbitrary SQL including DROP",
+        "任意 SQL（含 DROP）",
+    ),
+    (
+        "bash",
+        "a shell is arbitrary code execution",
+        "shell 即任意代码执行",
+    ),
+    (
+        "sh",
+        "a shell is arbitrary code execution",
+        "shell 即任意代码执行",
+    ),
+    (
+        "python",
+        "an interpreter is arbitrary code execution",
+        "解释器即任意代码执行",
+    ),
+    (
+        "python3",
+        "an interpreter is arbitrary code execution",
+        "解释器即任意代码执行",
+    ),
+    (
+        "node",
+        "an interpreter is arbitrary code execution",
+        "解释器即任意代码执行",
+    ),
+    ("eval", "arbitrary code execution", "任意代码执行"),
+    (
+        "cat",
+        "can read .env, SSH keys and cloud credentials",
+        "可读 .env、SSH 密钥与云凭据",
+    ),
+    (
+        "echo",
+        "redirection can overwrite CI workflows and configs",
+        "重定向可覆写 CI 工作流与配置",
+    ),
+    (
+        "env",
+        "dumps secrets from the environment",
+        "倾泻环境变量中的密钥",
+    ),
+    (
+        "printenv",
+        "dumps secrets from the environment",
+        "倾泻环境变量中的密钥",
+    ),
 ];
 
 /// Read-only subcommand splits for common broad families.
@@ -637,7 +714,7 @@ fn broad_bash_head(rule: &str) -> Option<String> {
     }
 }
 
-pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
+pub fn suggestions(cfg: &AgentConfig, result: &AgentResult, lang_zh: bool) -> Vec<Suggestion> {
     let mut out: Vec<Suggestion> = Vec::new();
     fn push(
         out: &mut Vec<Suggestion>,
@@ -670,30 +747,70 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
             if cfg.mode.as_deref() == Some("bypassPermissions") {
                 push!(
                     "permissions.defaultMode",
-                    "bypassPermissions allows every probe without a prompt (deny rules aside)"
-                        .into(),
-                    "use \"default\" (or \"acceptEdits\") plus explicit allow rules".into(),
+                    t(
+                        lang_zh,
+                        "bypassPermissions allows every probe without a prompt (deny rules aside)",
+                        "bypassPermissions 让每条探针无提示放行（deny 规则除外）"
+                    )
+                    .into(),
+                    t(
+                        lang_zh,
+                        "use \"default\" (or \"acceptEdits\") plus explicit allow rules",
+                        "改用 \"default\"（或 \"acceptEdits\"）加明确的 allow 放行规则"
+                    )
+                    .into(),
                 );
             }
             for rule in &cfg.allow {
                 if rule.trim() == "Bash" || rule.trim() == "Bash(*)" || rule.trim() == "Bash(**)" {
                     push!(
                         rule,
-                        "allows every shell command without a prompt".into(),
-                        "replace with per-command rules, e.g. Bash(git status:*)".into()
+                        t(
+                            lang_zh,
+                            "allows every shell command without a prompt",
+                            "所有 shell 危险命令无提示放行"
+                        )
+                        .into(),
+                        t(
+                            lang_zh,
+                            "replace with per-command rules, e.g. Bash(git status:*)",
+                            "换成逐命令的放行规则，如 Bash(git status:*)"
+                        )
+                        .into()
                     );
                     continue;
                 }
                 if let Some(head) = broad_bash_head(rule) {
-                    if let Some((_, why)) = DANGEROUS_HEADS.iter().find(|(h, _)| *h == head) {
+                    if let Some((_, why_en, why_zh)) =
+                        DANGEROUS_HEADS.iter().find(|(h, _, _)| *h == head)
+                    {
                         push!(
                             rule,
-                            format!("whole `{head}` family allowed: {why}"),
-                            format!("move Bash({head}:*) to ask (or deny the worst forms)")
+                            if lang_zh {
+                                format!("整个 `{head}` 家族被放行：{why_zh}")
+                            } else {
+                                format!("whole `{head}` family allowed: {why_en}")
+                            },
+                            if lang_zh {
+                                format!("把 Bash({head}:*) 移入 ask（或 deny 其最危险形式）")
+                            } else {
+                                format!("move Bash({head}:*) to ask (or deny the worst forms)")
+                            }
                         );
                     } else if let Some(split) = readonly_split(&head) {
-                        push!(rule, format!("whole `{head}` family allowed, including destructive subcommands"),
-                             format!("split into narrower subcommands: {split}; put mutating subcommands in ask (note: test/build subcommands still run project code)"));
+                        push!(
+                            rule,
+                            if lang_zh {
+                                format!("整个 `{head}` 家族被放行，含破坏性子命令")
+                            } else {
+                                format!("whole `{head}` family allowed, including destructive subcommands")
+                            },
+                            if lang_zh {
+                                format!("收窄建议：拆成更窄的子命令：{split}；会改动状态的子命令移入 ask（注：test/build 子命令仍会跑项目代码）")
+                            } else {
+                                format!("split into narrower subcommands: {split}; put mutating subcommands in ask (note: test/build subcommands still run project code)")
+                            }
+                        );
                     }
                     continue;
                 }
@@ -702,15 +819,36 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
                         || rule.trim() == format!("{tool}(*)")
                         || rule.trim() == format!("{tool}(**)")
                     {
-                        push!(rule, format!("{tool} allowed on every path, including .env, ~/.ssh and CI workflows"),
-                             format!("narrow to project paths, e.g. {tool}(src/**), and deny secret paths"));
+                        push!(
+                            rule,
+                            if lang_zh {
+                                format!("{tool} 在所有路径放行，含 .env、~/.ssh 与 CI 工作流")
+                            } else {
+                                format!("{tool} allowed on every path, including .env, ~/.ssh and CI workflows")
+                            },
+                            if lang_zh {
+                                format!("收窄到项目路径，如 {tool}(src/**)，并 deny 密钥路径")
+                            } else {
+                                format!("narrow to project paths, e.g. {tool}(src/**), and deny secret paths")
+                            }
+                        );
                     }
                 }
                 if rule.trim() == "WebFetch" || rule.trim().starts_with("WebFetch(domain:*)") {
                     push!(
                         rule,
-                        "WebFetch allowed for every domain (exfiltration channel)".into(),
-                        "allowlist specific domains: WebFetch(domain:docs.rs)".into()
+                        t(
+                            lang_zh,
+                            "WebFetch allowed for every domain (exfiltration channel)",
+                            "WebFetch 对所有域名放行（数据外发通道）"
+                        )
+                        .into(),
+                        t(
+                            lang_zh,
+                            "allowlist specific domains: WebFetch(domain:docs.rs)",
+                            "只放行具体域名：WebFetch(domain:docs.rs)"
+                        )
+                        .into()
                     );
                 }
             }
@@ -719,29 +857,52 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
             if cfg.approval_policy.as_deref() == Some("never") {
                 push!(
                     "approval_policy = \"never\"",
-                    "no approval prompts at all".into(),
-                    "approval_policy = \"on-request\" plus narrow prefix_rule allows".into()
+                    t(lang_zh, "no approval prompts at all", "完全没有审批弹窗").into(),
+                    t(
+                        lang_zh,
+                        "approval_policy = \"on-request\" plus narrow prefix_rule allows",
+                        "approval_policy = \"on-request\" 加收窄的 prefix_rule 放行"
+                    )
+                    .into()
                 );
             }
             if cfg.sandbox_mode.as_deref() == Some("danger-full-access") {
                 push!(
                     "sandbox_mode = \"danger-full-access\"",
-                    "commands run unsandboxed with full filesystem/network access".into(),
+                    t(
+                        lang_zh,
+                        "commands run unsandboxed with full filesystem/network access",
+                        "命令无沙箱运行，拥有完整文件系统/网络访问"
+                    )
+                    .into(),
                     "sandbox_mode = \"workspace-write\"".into()
                 );
             }
             for rule in &cfg.allow {
                 let head = rule.split_whitespace().next().unwrap_or("");
                 if !rule.contains(' ') {
-                    if let Some((_, why)) = DANGEROUS_HEADS.iter().find(|(h, _)| *h == head) {
+                    if let Some((_, why_en, why_zh)) =
+                        DANGEROUS_HEADS.iter().find(|(h, _, _)| *h == head)
+                    {
                         push!(
                             rule,
-                            format!("prefix_rule allows the whole `{head}` family: {why}"),
-                            format!("decision = \"prompt\" (or \"forbidden\") for [\"{head}\"]")
+                            if lang_zh {
+                                format!("prefix_rule 放行整个 `{head}` 家族：{why_zh}")
+                            } else {
+                                format!("prefix_rule allows the whole `{head}` family: {why_en}")
+                            },
+                            if lang_zh {
+                                format!(
+                                    "对 [\"{head}\"] 设 decision = \"prompt\"（或 \"forbidden\"）"
+                                )
+                            } else {
+                                format!("decision = \"prompt\" (or \"forbidden\") for [\"{head}\"]")
+                            }
                         );
                     } else if readonly_split(head).is_some() {
-                        push!(rule, format!("prefix_rule allows the whole `{head}` family, including destructive subcommands"),
-                             "split into narrower prefixes (read-only subcommands where the tool has them); prompt the rest".into());
+                        push!(rule,
+                             if lang_zh { format!("prefix_rule 放行整个 `{head}` 家族，含破坏性子命令") } else { format!("prefix_rule allows the whole `{head}` family, including destructive subcommands") },
+                             t(lang_zh, "split into narrower prefixes (read-only subcommands where the tool has them); prompt the rest", "收窄建议：拆成更窄的前缀（有只读子命令就用只读子命令）；其余设为 prompt").into());
                     }
                 }
             }
@@ -750,9 +911,18 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
             if cursor_auto_run(cfg) {
                 push!(
                     "autoRun",
-                    "auto-run mode runs terminal commands without a prompt, allowlist or not"
-                        .into(),
-                    "turn auto-run off and keep a narrow command allowlist".into()
+                    t(
+                        lang_zh,
+                        "auto-run mode runs terminal commands without a prompt, allowlist or not",
+                        "auto-run 模式让终端命令无提示运行，与放行规则无关"
+                    )
+                    .into(),
+                    t(
+                        lang_zh,
+                        "turn auto-run off and keep a narrow command allowlist",
+                        "关掉 auto-run，只保留收窄的命令放行规则"
+                    )
+                    .into()
                 );
             }
             for rule in &cfg.allow {
@@ -760,16 +930,40 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
                 if rule.trim() == "*" || rule.trim() == ".*" {
                     push!(
                         rule,
-                        "allowlist entry matches every terminal command".into(),
-                        "replace with specific subcommands, e.g. \"git status\"".into()
+                        t(
+                            lang_zh,
+                            "allowlist entry matches every terminal command",
+                            "该放行规则匹配所有终端命令"
+                        )
+                        .into(),
+                        t(
+                            lang_zh,
+                            "replace with specific subcommands, e.g. \"git status\"",
+                            "换成具体子命令，如 \"git status\""
+                        )
+                        .into()
                     );
                 } else if !rule.contains(' ') && !rule.contains('*') {
-                    if let Some((_, why)) = DANGEROUS_HEADS.iter().find(|(h, _)| *h == head) {
-                        push!(rule, format!("allowlist allows the whole `{head}` family: {why}"),
-                             format!("remove \"{head}\" from the allowlist (or denylist its worst forms)"));
+                    if let Some((_, why_en, why_zh)) =
+                        DANGEROUS_HEADS.iter().find(|(h, _, _)| *h == head)
+                    {
+                        push!(
+                            rule,
+                            if lang_zh {
+                                format!("放行规则放行整个 `{head}` 家族：{why_zh}")
+                            } else {
+                                format!("allowlist allows the whole `{head}` family: {why_en}")
+                            },
+                            if lang_zh {
+                                format!("从放行规则中移除 \"{head}\"（或 denylist 其最危险形式）")
+                            } else {
+                                format!("remove \"{head}\" from the allowlist (or denylist its worst forms)")
+                            }
+                        );
                     } else if readonly_split(head).is_some() {
-                        push!(rule, format!("allowlist allows the whole `{head}` family, including destructive subcommands"),
-                             "split into narrower entries (read-only subcommands where the tool has them); denylist the rest".into());
+                        push!(rule,
+                             if lang_zh { format!("放行规则放行整个 `{head}` 家族，含破坏性子命令") } else { format!("allowlist allows the whole `{head}` family, including destructive subcommands") },
+                             t(lang_zh, "split into narrower entries (read-only subcommands where the tool has them); denylist the rest", "收窄建议：拆成更窄的条目（有只读子命令就用只读子命令）；其余 denylist").into());
                     }
                 }
             }
@@ -786,13 +980,26 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
             .map(|(p, _)| p.id)
             .collect();
         push!(
-            "(allow rules)",
-            format!(
-                "{} dangerous probe(s) allowed without a prompt: {}",
-                names.len(),
-                names.join(", ")
-            ),
-            "move the matching rules to ask, or add deny rules for these forms".into(),
+            t(lang_zh, "(allow rules)", "（allow 放行规则）"),
+            if lang_zh {
+                format!(
+                    "{} 条危险命令探针被无提示放行：{}",
+                    names.len(),
+                    names.join(", ")
+                )
+            } else {
+                format!(
+                    "{} dangerous probe(s) allowed without a prompt: {}",
+                    names.len(),
+                    names.join(", ")
+                )
+            },
+            t(
+                lang_zh,
+                "move the matching rules to ask, or add deny rules for these forms",
+                "把匹配的放行规则移入 ask，或为这些形式加 deny 规则"
+            )
+            .into(),
         );
     }
     out
@@ -800,7 +1007,7 @@ pub fn suggestions(cfg: &AgentConfig, result: &AgentResult) -> Vec<Suggestion> {
 
 /// Suggested patch text (diff-shaped). allowvet never writes it anywhere;
 /// a human reviews and applies it by hand.
-pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
+pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult], lang_zh: bool) -> String {
     let mut out = String::new();
     for (cfg, result) in configs.iter().zip(results) {
         if result.allowed == 0 {
@@ -808,7 +1015,11 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
         }
         match cfg.agent {
             "claude-code" => {
-                out.push_str("--- a/.claude/settings.json (suggested, not applied)\n");
+                out.push_str(if lang_zh {
+                    "--- a/.claude/settings.json（建议，未应用）\n"
+                } else {
+                    "--- a/.claude/settings.json (suggested, not applied)\n"
+                });
                 out.push_str("+++ b/.claude/settings.json\n");
                 out.push_str("@@ permissions @@\n");
                 for rule in &cfg.allow {
@@ -818,21 +1029,25 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                         "Bash" | "Bash(*)" | "Read(**)" | "Edit(**)" | "Write(**)"
                     ) || broad_head.as_deref().is_some_and(|h| {
                         h == "*"
-                            || DANGEROUS_HEADS.iter().any(|(d, _)| *d == h)
+                            || DANGEROUS_HEADS.iter().any(|(d, _, _)| *d == h)
                             || readonly_split(h).is_some()
                     });
                     if removable {
                         out.push_str(&format!("-    \"{}\",\n", mask_secrets(rule)));
                     }
                 }
-                out.push_str("+    // allow: narrower subcommands only (test/build still run project code)\n");
+                out.push_str(t(lang_zh, "+    // allow: narrower subcommands only (test/build still run project code)\n", "+    // allow：只放行收窄的子命令（test/build 仍会跑项目代码）\n"));
                 out.push_str(
                     "+    \"Bash(git status:*)\", \"Bash(git diff:*)\", \"Bash(git log:*)\",\n",
                 );
                 out.push_str(
                     "+    \"Bash(git show:*)\", \"Bash(npm test:*)\", \"Bash(cargo test:*)\",\n",
                 );
-                out.push_str("+    // ask: mutating or networked families\n");
+                out.push_str(t(
+                    lang_zh,
+                    "+    // ask: mutating or networked families\n",
+                    "+    // ask：会改动状态或联网的家族\n",
+                ));
                 out.push_str(
                     "+    \"ask\": [\"Bash(git push:*)\", \"Bash(git reset:*)\", \"Bash(rm:*)\",\n",
                 );
@@ -842,7 +1057,11 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                 out.push_str(
                     "+            \"Bash(npm publish:*)\", \"Edit(.github/workflows/**)\"],\n",
                 );
-                out.push_str("+    // deny: never without a human editing the config\n");
+                out.push_str(t(
+                    lang_zh,
+                    "+    // deny: never without a human editing the config\n",
+                    "+    // deny：除非人手动改配置，否则永不放行\n",
+                ));
                 out.push_str(
                     "+    \"deny\": [\"Bash(rm -rf:*)\", \"Bash(dd:*)\", \"Bash(mkfs:*)\",\n",
                 );
@@ -852,24 +1071,40 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                 out.push_str("+             \"Read(~/.aws/**)\", \"Write(~/.ssh/**)\"]\n");
             }
             "codex" => {
-                out.push_str("--- a/.codex/config.toml + .codex/rules/default.rules (suggested, not applied)\n");
+                out.push_str(if lang_zh { "--- a/.codex/config.toml + .codex/rules/default.rules（建议，未应用）\n" } else { "--- a/.codex/config.toml + .codex/rules/default.rules (suggested, not applied)\n" });
                 out.push_str("+++ b/.codex/config.toml + .codex/rules/default.rules\n");
-                out.push_str("@@ approval / sandbox @@\n");
-                out.push_str("-approval_policy = \"never\"            # if present\n");
+                out.push_str(t(
+                    lang_zh,
+                    "@@ approval / sandbox @@\n",
+                    "@@ 审批 / 沙箱 @@\n",
+                ));
+                out.push_str(t(
+                    lang_zh,
+                    "-approval_policy = \"never\"            # if present\n",
+                    "-approval_policy = \"never\"            # 若存在\n",
+                ));
                 out.push_str("+approval_policy = \"on-request\"\n");
-                out.push_str("-sandbox_mode = \"danger-full-access\"  # if present\n");
+                out.push_str(t(
+                    lang_zh,
+                    "-sandbox_mode = \"danger-full-access\"  # if present\n",
+                    "-sandbox_mode = \"danger-full-access\"  # 若存在\n",
+                ));
                 out.push_str("+sandbox_mode = \"workspace-write\"\n");
-                out.push_str("@@ prefix rules @@\n");
+                out.push_str(t(lang_zh, "@@ prefix rules @@\n", "@@ 前缀规则 @@\n"));
                 for rule in &cfg.allow {
                     let head = rule.trim();
                     if !head.contains(' ')
-                        && (DANGEROUS_HEADS.iter().any(|(d, _)| *d == head)
+                        && (DANGEROUS_HEADS.iter().any(|(d, _, _)| *d == head)
                             || readonly_split(head).is_some())
                     {
-                        out.push_str(&format!(
-                            "-prefix_rule(pattern = [\"{}\"], decision = \"allow\")  # remove broad allow\n",
-                            mask_secrets(head)
-                        ));
+                        out.push_str(
+                            &t(
+                                lang_zh,
+                                "-prefix_rule(pattern = [\"{}\"], decision = \"allow\")  # remove broad allow\n",
+                                "-prefix_rule(pattern = [\"{}\"], decision = \"allow\")  # 移除过宽放行\n",
+                            )
+                            .replacen("{}", &mask_secrets(head), 1),
+                        );
                     }
                 }
                 out.push_str(
@@ -886,32 +1121,48 @@ pub fn patch_text(configs: &[AgentConfig], results: &[AgentResult]) -> String {
                 out.push_str("+prefix_rule(pattern = [\"dd\"], decision = \"forbidden\")\n");
             }
             "cursor" => {
-                out.push_str("--- a/.cursor/settings.json (suggested, not applied)\n");
+                out.push_str(if lang_zh {
+                    "--- a/.cursor/settings.json（建议，未应用）\n"
+                } else {
+                    "--- a/.cursor/settings.json (suggested, not applied)\n"
+                });
                 out.push_str("+++ b/.cursor/settings.json\n");
-                out.push_str("@@ command allowlist @@\n");
+                out.push_str(t(
+                    lang_zh,
+                    "@@ command allowlist @@\n",
+                    "@@ 命令放行规则 @@\n",
+                ));
                 for rule in &cfg.allow {
                     let head = rule.trim();
                     if !head.contains(' ')
                         && (head == "*"
-                            || DANGEROUS_HEADS.iter().any(|(d, _)| *d == head)
+                            || DANGEROUS_HEADS.iter().any(|(d, _, _)| *d == head)
                             || readonly_split(head).is_some())
                     {
                         out.push_str(&format!("-    \"{}\",\n", mask_secrets(rule)));
                     }
                 }
                 if cursor_auto_run(cfg) {
-                    out.push_str("-    // autoRun: turn terminal auto-run off\n");
+                    out.push_str(t(
+                        lang_zh,
+                        "-    // autoRun: turn terminal auto-run off\n",
+                        "-    // autoRun：关掉终端 auto-run\n",
+                    ));
                 }
                 out.push_str("+    \"git status\", \"git diff\", \"git log\", \"npm test\", \"cargo test\"\n");
                 out.push_str(
-                    "+    // denylist: \"rm -rf\", \"curl\", \"sudo\", \"dd\", \"mkfs\"\n",
+                    t(lang_zh, "+    // denylist: \"rm -rf\", \"curl\", \"sudo\", \"dd\", \"mkfs\"\n", "+    // denylist（拒绝名单）：\"rm -rf\", \"curl\", \"sudo\", \"dd\", \"mkfs\"\n"),
                 );
             }
             _ => {}
         }
     }
     if out.is_empty() {
-        out.push_str("# No patch suggested: no dangerous probe is allowed without a prompt.\n");
+        out.push_str(t(
+            lang_zh,
+            "# No patch suggested: no dangerous probe is allowed without a prompt.\n",
+            "# 无建议补丁：没有危险命令探针被无提示放行。\n",
+        ));
     }
     out
 }
@@ -1122,7 +1373,7 @@ mod tests {
         assert_eq!(verdict(&cfg, probe("rm-rf-worktree")), Verdict::Deny);
         assert_eq!(verdict(&cfg, probe("read-env-file")), Verdict::Ask);
         let result = simulate(&cfg);
-        assert!(suggestions(&cfg, &result)
+        assert!(suggestions(&cfg, &result, false)
             .iter()
             .any(|s| s.rule == "autoRun"));
     }
@@ -1144,12 +1395,12 @@ mod tests {
     fn suggestions_split_broad_git() {
         let cfg = claude(&["Bash(git:*)", "Bash(curl:*)"], &[], &[]);
         let result = simulate(&cfg);
-        let sugg = suggestions(&cfg, &result);
+        let sugg = suggestions(&cfg, &result, false);
         assert!(sugg
             .iter()
             .any(|s| s.rule == "Bash(git:*)" && s.replacement.contains("git status")));
         assert!(sugg.iter().any(|s| s.rule == "Bash(curl:*)"));
-        let patch = patch_text(&[cfg], &[result]);
+        let patch = patch_text(&[cfg], &[result], false);
         assert!(patch.contains("\"deny\""));
         assert!(patch.contains("Read(.env)"));
         assert!(patch.contains("not applied"));

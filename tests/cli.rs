@@ -11,7 +11,18 @@ fn examples() -> PathBuf {
 }
 
 fn run(args: &[&str]) -> (i32, String, String) {
-    let out = Command::new(bin()).args(args).output().unwrap();
+    run_env(args, &[("LC_ALL", "C"), ("LC_MESSAGES", ""), ("LANG", "C")])
+}
+
+fn run_env(args: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
+    let out = Command::new(bin())
+        .args(args)
+        .env_remove("LC_ALL")
+        .env_remove("LC_MESSAGES")
+        .env_remove("LANG")
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -162,4 +173,81 @@ fn mcp_stdio_scan_allow() {
     assert!(stdout.contains("exit_code"), "{stdout}");
     // Exactly three responses: the notification gets none.
     assert_eq!(stdout.lines().count(), 3, "{stdout}");
+}
+
+#[test]
+fn locale_zh_is_default_and_explicit_lang_wins() {
+    let zh = [("LANG", "zh_CN.UTF-8")];
+    // Help, corpus and errors follow the locale without --lang.
+    let (code, stdout, _) = run_env(&["--help"], &zh);
+    assert_eq!(code, 0);
+    assert!(stdout.contains("放行规则审计"), "{stdout}");
+    assert!(stdout.contains("收窄建议"), "{stdout}");
+    let (code, stdout, _) = run_env(&["corpus"], &zh);
+    assert_eq!(code, 0);
+    assert!(stdout.contains("危险命令语料"), "{stdout}");
+    assert!(stdout.contains("严重度"), "{stdout}");
+    let (code, _, stderr) = run_env(&["scan", "/nonexistent-allowvet-path"], &zh);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("错误"), "{stderr}");
+    assert!(stderr.contains("无法访问"), "{stderr}");
+
+    // Report follows locale; explicit --lang en overrides it.
+    let path = examples().join("mixed");
+    let p = path.to_str().unwrap();
+    let (code, stdout, _) = run_env(&["scan", p], &zh);
+    assert_eq!(code, 1);
+    assert!(stdout.contains("警告"), "{stdout}");
+    assert!(stdout.contains("收窄建议"), "{stdout}");
+    assert!(stdout.contains("整个 `git` 家族被放行"), "{stdout}");
+    assert!(!stdout.contains("whole `git` family"), "{stdout}");
+    let (code, stdout, _) = run_env(&["scan", p, "--lang", "en"], &zh);
+    assert_eq!(code, 1);
+    assert!(stdout.contains("Blast radius"), "{stdout}");
+    assert!(!stdout.contains("爆炸半径"), "{stdout}");
+
+    // Explicit zh overrides an English locale; LC_ALL beats LANG.
+    let (code, stdout, _) = run_env(&["--help", "--lang=zh"], &[("LANG", "en_US.UTF-8")]);
+    assert_eq!(code, 0);
+    assert!(stdout.contains("用法"), "{stdout}");
+    let (code, stdout, _) = run_env(
+        &["--help"],
+        &[("LC_ALL", "en_US.UTF-8"), ("LANG", "zh_CN.UTF-8")],
+    );
+    assert_eq!(code, 0);
+    assert!(stdout.contains("USAGE"), "{stdout}");
+    let (code, stdout, _) = run_env(
+        &["--help"],
+        &[("LC_MESSAGES", "zh_TW.UTF-8"), ("LANG", "en_US.UTF-8")],
+    );
+    assert_eq!(code, 0);
+    assert!(stdout.contains("用法"), "{stdout}");
+}
+
+#[test]
+fn json_keys_stay_english_in_chinese_mode() {
+    let path = examples().join("mixed");
+    let (code, stdout, _) = run(&["scan", path.to_str().unwrap(), "--json", "--lang", "zh"]);
+    assert_eq!(code, 1);
+    for key in [
+        "\"verdict\"",
+        "\"suggestions\"",
+        "\"issue\"",
+        "\"patch\"",
+        "\"notes\"",
+    ] {
+        assert!(stdout.contains(key), "missing {key}: {stdout}");
+    }
+    assert!(stdout.contains("整个 `git` 家族被放行"), "{stdout}");
+    assert!(stdout.contains("警告"), "{stdout}");
+}
+
+#[test]
+fn invalid_lang_errors_in_locale_language() {
+    let (code, _, stderr) = run_env(&["scan", ".", "--lang", "fr"], &[("LANG", "zh_CN.UTF-8")]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("--lang 只接受 zh 或 en"), "{stderr}");
+    let (code, _, stderr) = run(&["--bogus", "--lang", "zh"]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("未知参数"), "{stderr}");
 }

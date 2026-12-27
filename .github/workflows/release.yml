@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to build assets for (e.g. v0.1.0)"
+        description: "已有 Release 标签 / Existing release tag to build assets for (e.g. v0.1.1)"
         required: true
-        default: "v0.1.0"
+        default: "v0.1.1"
         type: string
 
 permissions:
@@ -83,6 +83,10 @@ jobs:
           "$bin" --version
           test "$("$bin" --version)" = "allowvet ${TAG#v}"
           "$bin" --help
+          "$bin" --help --lang zh | grep -q '放行规则审计'
+          LANG=zh_CN.UTF-8 "$bin" --help | grep -q '用法'
+          "$bin" scan examples/mixed --lang zh > mixed-zh.txt || test $? -eq 1
+          grep -q '收窄建议' mixed-zh.txt
           "$bin" scan examples/safe
           set +e
           "$bin" scan examples/mixed --json > mixed-report.json
@@ -168,7 +172,31 @@ jobs:
           )
 
           cat > release-notes.md <<'EOF'
-          Cross-agent allowlist audit: simulate a 24-probe dangerous-command corpus (rm -rf, curl | sh, git push --force, reading .env/SSH keys, editing CI workflows, chmod 777, dd, ...) against Claude Code, Codex and Cursor permission rules, diff the agents, score blast radius, and get narrowing patch suggestions. Read-only, zero dependencies, JSON + exit codes, MCP stdio tool. Simulation is approximate; Codex/Cursor parsing is best-effort.
+          ## 中文
+
+          跨 agent 放行规则审计：把 24 条危险命令语料（rm -rf、curl | sh、git push --force、读 .env/SSH 密钥、改 CI 工作流、chmod 777、dd 等）逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上，看哪些会无提示直接放行、三家判定哪里不一致、爆炸半径多大，并给出收窄建议与建议补丁文本。只读、零依赖、JSON + 退出码、MCP stdio 工具。界面双语：`--lang zh|en` 显式优先，未指定时默认跟随 locale（`LC_ALL`/`LC_MESSAGES`/`LANG` 含 `zh` 为中文）；离线演示页中文默认、可切换 English。警告：模拟是近似，Codex/Cursor 解析为尽力而为，干净结果不证明安全。
+
+          ## 下载
+
+          | 平台 | 资产 |
+          | --- | --- |
+          | Linux x86_64 | `allowvet-__TAG__-linux-x86_64.tar.gz` |
+          | Linux arm64 | `allowvet-__TAG__-linux-arm64.tar.gz` |
+          | macOS arm64（Apple Silicon） | `allowvet-__TAG__-macos-arm64.tar.gz` |
+          | macOS x86_64（Intel） | `allowvet-__TAG__-macos-x86_64.tar.gz` |
+          | Windows x86_64 | `allowvet-__TAG__-windows-x86_64.zip`（内含 `allowvet.exe`） |
+          | 离线演示页（中文默认，可切换 English） | `allowvet-demo.html` |
+          | 校验和 | `SHA256SUMS.txt`（覆盖以上全部资产） |
+
+          每个压缩包内含 `allowvet` 二进制（Windows 为 `allowvet.exe`）与 MIT `LICENSE`。每个平台都在原生 runner 上先跑测试与冒烟（safe 示例退出码 0、mixed 示例退出码 1、中文 help）再打包。用 `sha256sum -c SHA256SUMS.txt` 校验下载（macOS：`shasum -a 256 -c SHA256SUMS.txt`）。
+
+          二进制未做代码签名：macOS 可能隔离下载文件（Gatekeeper 拦截时用 `xattr -d com.apple.quarantine ./allowvet` 清除），Windows SmartScreen 首次运行可能警告。
+
+          ---
+
+          ## English
+
+          Cross-agent allowlist audit: simulate a 24-probe dangerous-command corpus (rm -rf, curl | sh, git push --force, reading .env/SSH keys, editing CI workflows, chmod 777, dd, ...) against Claude Code, Codex and Cursor permission rules, diff the agents, score blast radius, and get narrowing suggestions plus suggested patch text. Read-only, zero dependencies, JSON + exit codes, MCP stdio tool. Bilingual UI: explicit `--lang zh|en` wins; otherwise the locale decides (`LC_ALL`/`LC_MESSAGES`/`LANG` containing `zh` means Chinese). The offline demo defaults to Chinese with an English toggle. Warning: simulation is approximate; Codex/Cursor parsing is best-effort; a clean result is not proof of safety.
 
           ## Downloads
 
@@ -179,12 +207,10 @@ jobs:
           | macOS arm64 (Apple Silicon) | `allowvet-__TAG__-macos-arm64.tar.gz` |
           | macOS x86_64 (Intel) | `allowvet-__TAG__-macos-x86_64.tar.gz` |
           | Windows x86_64 | `allowvet-__TAG__-windows-x86_64.zip` (contains `allowvet.exe`) |
-          | Offline demo page (Chinese) | `allowvet-demo.html` |
+          | Offline demo page (Chinese default, English toggle) | `allowvet-demo.html` |
           | Checksums | `SHA256SUMS.txt` (covers all assets above) |
 
-          Each archive contains the `allowvet` binary (`allowvet.exe` on Windows) and the MIT `LICENSE`. Every platform build ran the tests plus a smoke check (safe example exits 0, mixed example exits 1) on a native runner before packaging.
-
-          Verify downloads with `sha256sum -c SHA256SUMS.txt` (macOS: `shasum -a 256 -c SHA256SUMS.txt`).
+          Each archive contains the `allowvet` binary (`allowvet.exe` on Windows) and the MIT `LICENSE`. Every platform build ran the tests plus a smoke check (safe example exits 0, mixed example exits 1, Chinese help) on a native runner before packaging. Verify downloads with `sha256sum -c SHA256SUMS.txt` (macOS: `shasum -a 256 -c SHA256SUMS.txt`).
 
           Binaries are not code-signed: macOS may quarantine the download (clear it with `xattr -d com.apple.quarantine ./allowvet` if Gatekeeper blocks it) and Windows SmartScreen may warn on first run.
           EOF
@@ -200,11 +226,11 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${upload_files[@]}"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "allowvet $TAG — cross-agent allowlist audit" \
+              --title "allowvet $TAG — 跨 agent 放行规则审计 | cross-agent allowlist audit" \
               --notes-file release-notes.md
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "allowvet $TAG — cross-agent allowlist audit" \
+              --title "allowvet $TAG — 跨 agent 放行规则审计 | cross-agent allowlist audit" \
               --notes-file release-notes.md \
               "${upload_files[@]}"
           fi

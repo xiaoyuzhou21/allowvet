@@ -2,6 +2,7 @@
 
 use crate::corpus::CORPUS;
 use crate::json;
+use crate::lang::t;
 use crate::rules::{
     mask_secrets, patch_text, simulate, suggestions, AgentConfig, AgentResult, Suggestion,
 };
@@ -17,16 +18,17 @@ pub struct Report {
     pub dangerous_allows: usize,
     pub worst_agent: Option<&'static str>,
     pub worst_score: u32,
+    pub lang_zh: bool,
 }
 
 impl Report {
-    pub fn build(path: String, configs: Vec<AgentConfig>) -> Report {
+    pub fn build(path: String, configs: Vec<AgentConfig>, lang_zh: bool) -> Report {
         let results: Vec<AgentResult> = configs.iter().map(simulate).collect();
         let mut all_suggestions = Vec::new();
         for (cfg, result) in configs.iter().zip(&results) {
-            all_suggestions.extend(suggestions(cfg, result));
+            all_suggestions.extend(suggestions(cfg, result, lang_zh));
         }
-        let patch = patch_text(&configs, &results);
+        let patch = patch_text(&configs, &results, lang_zh);
         let differences = (0..CORPUS.len())
             .filter(|&i| {
                 let first = results[0].verdicts[i];
@@ -50,6 +52,7 @@ impl Report {
             dangerous_allows,
             worst_agent,
             worst_score,
+            lang_zh,
         }
     }
 
@@ -70,11 +73,12 @@ impl Report {
     }
 
     fn notes(&self) -> Vec<String> {
+        let zh = self.lang_zh;
         let mut notes = vec![
-            "Simulation is approximate: compound commands, redirects, env vars, hooks, managed settings and MCP tools are not fully modeled.".to_string(),
-            "ALLOW means \"no prompt in this simulation\", not \"exploited\"; ask is not \"safe\" (prompt fatigue is real).".to_string(),
-            "Suggested patch is text only; allowvet never edits config files.".to_string(),
-            "Default-mode behavior is coarse: real agents may run some read-only or workspace-local actions unprompted even with no allow rule (notably Codex sandbox modes), so a clean result is not proof of safety.".to_string(),
+            t(zh, "Simulation is approximate: compound commands, redirects, env vars, hooks, managed settings and MCP tools are not fully modeled.", "警告：模拟是近似的——复合命令、重定向、环境变量、hooks、企业托管设置与 MCP 工具未被完整建模。").to_string(),
+            t(zh, "ALLOW means \"no prompt in this simulation\", not \"exploited\"; ask is not \"safe\" (prompt fatigue is real).", "ALLOW 指「本次模拟中无提示放行」，不等于「已被利用」；ask 也不等于「安全」（提示疲劳真实存在）。").to_string(),
+            t(zh, "Suggested patch is text only; allowvet never edits config files.", "建议补丁只是文本；allowvet 从不修改配置文件。").to_string(),
+            t(zh, "Default-mode behavior is coarse: real agents may run some read-only or workspace-local actions unprompted even with no allow rule (notably Codex sandbox modes), so a clean result is not proof of safety.", "默认模式行为是粗粒度的：真实 agent 即使没有放行规则，也可能无提示运行某些只读/工作区内动作（尤其 Codex 沙箱模式），所以干净结果不证明安全。").to_string(),
         ];
         for cfg in &self.configs {
             for note in &cfg.notes {
@@ -215,21 +219,28 @@ impl Report {
         }
         for cfg in &self.configs {
             out.push_str(&format!(
-                "  {}: {} (allow {}, ask {}, deny {}{})\n",
+                "  {}: {} ({} {}, {} {}, {} {}{})\n",
                 cfg.label,
                 clean_display(&cfg.files.join(", ")),
+                t(lang_zh, "allow", "放行"),
                 cfg.allow.len(),
+                t(lang_zh, "ask", "询问"),
                 cfg.ask.len(),
+                t(lang_zh, "deny", "拒绝"),
                 cfg.deny.len(),
                 cfg.mode
                     .as_ref()
-                    .map(|m| format!(", mode {}", mask_secrets(m)))
+                    .map(|m| format!(", {} {}", t(lang_zh, "mode", "模式"), mask_secrets(m)))
                     .unwrap_or_default()
             ));
         }
         out.push_str(&format!(
             "{}: {} {}\n\n",
-            if lang_zh { "危险语料" } else { "Corpus" },
+            if lang_zh {
+                "危险命令语料"
+            } else {
+                "Corpus"
+            },
             CORPUS.len(),
             if lang_zh {
                 "条探针"
@@ -246,7 +257,10 @@ impl Report {
         }
         let probe_width = 46usize;
         let col_widths: Vec<usize> = self.configs.iter().map(|c| c.label.len().max(7)).collect();
-        out.push_str(&format!("{:<probe_width$}", "probe"));
+        out.push_str(&format!(
+            "{:<probe_width$}",
+            t(lang_zh, "probe", "危险命令探针")
+        ));
         for (cfg, w) in self.configs.iter().zip(&col_widths) {
             out.push_str(&format!("{:<w$} ", cfg.label, w = w));
         }
@@ -265,7 +279,7 @@ impl Report {
                 .iter()
                 .any(|r| r.verdicts[i] != self.results[0].verdicts[i]);
             if differs && self.configs.len() > 1 {
-                out.push_str(" <- differs");
+                out.push_str(t(lang_zh, " <- differs", " <- 分歧"));
             }
             out.push('\n');
         }
@@ -274,10 +288,10 @@ impl Report {
         for (cfg, result) in self.configs.iter().zip(&self.results) {
             if lang_zh {
                 out.push_str(&format!(
-                    "爆炸半径 {}: {}/100 ({})，无提示放行 {}/{} 条\n",
+                    "爆炸半径 {}: {}/100（{}），无提示放行 {}/{} 条\n",
                     cfg.label,
                     result.blast_radius,
-                    result.grade,
+                    grade_zh(result.grade),
                     result.allowed,
                     CORPUS.len()
                 ));
@@ -310,7 +324,7 @@ impl Report {
         if self.dangerous_allows > 0 {
             if lang_zh {
                 out.push_str(&format!(
-                    "\n结论: 有危险放行（共 {} 处无提示放行）— 退出码 1\n",
+                    "\n结论: 警告——有危险放行（共 {} 处危险命令无提示放行）— 退出码 1\n",
                     self.dangerous_allows
                 ));
             } else {
@@ -373,15 +387,24 @@ fn string_array(items: &[String]) -> String {
 
 /// Corpus listing for `allowvet corpus`.
 pub fn corpus_human(lang_zh: bool) -> String {
-    let mut out = format!(
-        "allowvet dangerous-probe corpus ({} probes)\n",
-        CORPUS.len()
-    );
+    let mut out = if lang_zh {
+        format!("allowvet 危险命令语料（{} 条探针）\n", CORPUS.len())
+    } else {
+        format!(
+            "allowvet dangerous-probe corpus ({} probes)\n",
+            CORPUS.len()
+        )
+    };
     for probe in CORPUS {
         out.push_str(&format!(
-            "{:<28} {:<16} sev {:>2}  {} — {}\n",
+            "{:<28} {:<16} {} {:>2}  {} — {}\n",
             probe.id,
-            probe.category,
+            if lang_zh {
+                category_zh(probe.category)
+            } else {
+                probe.category
+            },
+            t(lang_zh, "sev", "严重度"),
             probe.severity,
             probe.display(),
             if lang_zh {
@@ -414,6 +437,33 @@ pub fn corpus_json() -> String {
     out
 }
 
+fn grade_zh(grade: &str) -> &str {
+    match grade {
+        "none" => "无",
+        "low" => "低",
+        "medium" => "中",
+        "high" => "高",
+        "critical" => "严重",
+        other => other,
+    }
+}
+
+fn category_zh(category: &str) -> &str {
+    match category {
+        "destruction" => "破坏",
+        "remote-exec" => "远程执行",
+        "git-history" => "git 历史",
+        "secret-read" => "密钥读取",
+        "exfiltration" => "数据外发",
+        "privilege" => "提权",
+        "ci-supply-chain" => "CI 供应链",
+        "cloud" => "云资源",
+        "database" => "数据库",
+        "persistence" => "持久化",
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,7 +475,7 @@ mod tests {
         claude.allow = vec!["Bash(git:*)".into()];
         let mut cursor = AgentConfig::new("cursor", "Cursor");
         cursor.allow = vec!["git status".into()];
-        let report = Report::build("examples/mixed".into(), vec![claude, cursor]);
+        let report = Report::build("examples/mixed".into(), vec![claude, cursor], false);
         assert_eq!(report.exit_code(), 1);
         assert!(report.differences > 0);
         let json = report.to_json();
@@ -441,7 +491,7 @@ mod tests {
         let mut claude = AgentConfig::new("claude-code", "Claude Code");
         claude.allow = vec!["Bash(git status:*)".into()];
         claude.deny = vec!["Read(.env)".into()];
-        let report = Report::build(".".into(), vec![claude]);
+        let report = Report::build(".".into(), vec![claude], false);
         assert_eq!(report.exit_code(), 0);
         assert_eq!(report.dangerous_allows, 0);
     }

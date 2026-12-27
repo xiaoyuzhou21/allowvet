@@ -1,4 +1,4 @@
-[简体中文](README.zh-CN.md) | English
+**🌐 语言 / Language：[简体中文](README.zh-CN.md) · English**
 
 # allowvet
 
@@ -15,7 +15,7 @@ permission rules of Claude Code, Codex and Cursor, shows where the
 agents disagree, scores the blast radius of "allowed without a
 prompt", and suggests narrowing patches.
 
-> Status: v0.1.0. Prebuilt binaries for Linux (x86_64/arm64), macOS
+> Status: v0.1.1. Prebuilt binaries for Linux (x86_64/arm64), macOS
 > (arm64/x86_64) and Windows (x86_64) are on the
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > page (verify with `SHA256SUMS.txt`); or build from source with
@@ -42,7 +42,7 @@ cargo build --release
 ./target/release/allowvet scan examples/mixed    # three agents at once
 ./target/release/allowvet scan examples/safe     # exits 0
 ./target/release/allowvet scan . --json          # machine-readable
-./target/release/allowvet scan . --lang zh       # Chinese report
+./target/release/allowvet scan . --lang zh       # Chinese report (default: follows locale)
 ./target/release/allowvet corpus                 # list the 24 probes
 ./target/release/allowvet mcp                    # MCP server (stdio)
 ```

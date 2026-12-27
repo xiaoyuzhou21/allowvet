@@ -1,4 +1,4 @@
-[English](README.md) | 简体中文
+**🌐 语言 / Language：简体中文 · [English](README.md)**
 
 # allowvet
 
@@ -14,7 +14,7 @@ allowvet 把一份固定的 24 条危险动作语料，逐条模拟到 Claude Co
 Codex、Cursor 三家的权限规则上：哪些会**无提示直接放行**、三家判定
 哪里不一致、爆炸半径多大，并给出收窄补丁建议。
 
-> 状态：v0.1.0。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
+> 状态：v0.1.1。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
 > Windows（x86_64）预编译包见
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > （用 `SHA256SUMS.txt` 校验）；也可 `cargo build --release` 从源码构建。
@@ -39,7 +39,7 @@ cargo build --release
 ./target/release/allowvet scan examples/mixed    # 三家同场
 ./target/release/allowvet scan examples/safe     # 退出码 0
 ./target/release/allowvet scan . --json          # 机器可读
-./target/release/allowvet scan . --lang zh       # 中文报告
+./target/release/allowvet scan . --lang zh       # 中文报告（默认跟随 locale）
 ./target/release/allowvet corpus                 # 列出 24 条语料
 ./target/release/allowvet mcp                    # MCP 服务（stdio）
 ```

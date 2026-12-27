@@ -6,6 +6,7 @@
 //! the keys it understands and says so in the report notes.
 
 use crate::json::{self, Value};
+use crate::lang::t;
 use crate::rules::AgentConfig;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,39 +20,58 @@ pub fn label_for(agent: &str) -> &'static str {
     }
 }
 
-fn read_file(path: &Path) -> Result<String, String> {
-    fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+fn read_file(path: &Path, lang_zh: bool) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| {
+        format!(
+            "{} {}: {e}",
+            t(lang_zh, "cannot read", "无法读取"),
+            path.display()
+        )
+    })
 }
 
 /// Scan entry point: a config file, or a directory to auto-discover in.
-pub fn discover(path: &Path) -> Result<Vec<AgentConfig>, String> {
-    let meta = fs::metadata(path).map_err(|e| format!("cannot access {}: {e}", path.display()))?;
+pub fn discover(path: &Path, lang_zh: bool) -> Result<Vec<AgentConfig>, String> {
+    let meta = fs::metadata(path).map_err(|e| {
+        format!(
+            "{} {}: {e}",
+            t(lang_zh, "cannot access", "无法访问"),
+            path.display()
+        )
+    })?;
     if meta.is_file() {
-        let cfg = parse_single_file(path)?;
+        let cfg = parse_single_file(path, lang_zh)?;
         return Ok(vec![cfg]);
     }
     if !meta.is_dir() {
         return Err(format!(
-            "{} is neither a file nor a directory",
-            path.display()
+            "{} {}",
+            path.display(),
+            t(
+                lang_zh,
+                "is neither a file nor a directory",
+                "既不是文件也不是目录"
+            )
         ));
     }
-    let mut found = discover_in_dir(path)?;
+    let mut found = discover_in_dir(path, lang_zh)?;
     if found.is_empty() {
         // Look a few levels down for .claude/.codex/.cursor directories
         // (e.g. scanning a monorepo root or an examples/ folder).
         let mut roots = Vec::new();
         collect_agent_roots(path, 0, &mut roots);
         for root in roots {
-            for cfg in discover_in_dir(&root)? {
+            for cfg in discover_in_dir(&root, lang_zh)? {
                 merge_into(&mut found, cfg);
             }
         }
     }
     if found.is_empty() {
         return Err(format!(
-            "no agent permission config found under {} (looked for .claude/settings*.json, .codex/config.toml, .codex/rules/*.rules, .cursor/*.json)",
-            path.display()
+            "{} {} ({})",
+            t(lang_zh, "no agent permission config found under", "在以下路径未找到 agent 权限配置："),
+            path.display(),
+            t(lang_zh, "looked for .claude/settings*.json, .codex/config.toml, .codex/rules/*.rules, .cursor/*.json", "已查找 .claude/settings*.json、.codex/config.toml、.codex/rules/*.rules、.cursor/*.json")
         ));
     }
     // Stable agent order regardless of filesystem walk order.
@@ -101,7 +121,7 @@ fn collect_agent_roots(dir: &Path, depth: usize, roots: &mut Vec<PathBuf>) {
 }
 
 /// Known config locations relative to one project root.
-fn discover_in_dir(root: &Path) -> Result<Vec<AgentConfig>, String> {
+fn discover_in_dir(root: &Path, lang_zh: bool) -> Result<Vec<AgentConfig>, String> {
     let mut found: Vec<AgentConfig> = Vec::new();
 
     // Claude Code: .claude/settings.json, settings.local.json, settings.*.json
@@ -124,7 +144,7 @@ fn discover_in_dir(root: &Path) -> Result<Vec<AgentConfig>, String> {
                 .unwrap_or(false)
         });
         for file in files {
-            merge_into(&mut found, parse_claude_file(&file)?);
+            merge_into(&mut found, parse_claude_file(&file, lang_zh)?);
         }
     }
 
@@ -132,13 +152,13 @@ fn discover_in_dir(root: &Path) -> Result<Vec<AgentConfig>, String> {
     // config.toml / rules/ at the root when they look like Codex files).
     let codex_toml = root.join(".codex").join("config.toml");
     if codex_toml.is_file() {
-        merge_into(&mut found, parse_codex_toml(&codex_toml)?);
+        merge_into(&mut found, parse_codex_toml(&codex_toml, lang_zh)?);
     } else {
         let bare = root.join("config.toml");
         if bare.is_file() {
-            let text = read_file(&bare)?;
+            let text = read_file(&bare, lang_zh)?;
             if text.contains("approval_policy") || text.contains("sandbox_mode") {
-                merge_into(&mut found, parse_codex_toml_text(&bare, &text));
+                merge_into(&mut found, parse_codex_toml_text(&bare, &text, lang_zh));
             }
         }
     }
@@ -155,9 +175,9 @@ fn discover_in_dir(root: &Path) -> Result<Vec<AgentConfig>, String> {
             }
             files.sort();
             for file in files {
-                let text = read_file(&file)?;
+                let text = read_file(&file, lang_zh)?;
                 if text.contains("prefix_rule") {
-                    merge_into(&mut found, parse_codex_rules_text(&file, &text));
+                    merge_into(&mut found, parse_codex_rules_text(&file, &text, lang_zh));
                 }
             }
         }
@@ -178,16 +198,16 @@ fn discover_in_dir(root: &Path) -> Result<Vec<AgentConfig>, String> {
         }
         files.sort();
         for file in files {
-            if let Some(cfg) = parse_cursor_file(&file)? {
+            if let Some(cfg) = parse_cursor_file(&file, lang_zh)? {
                 merge_into(&mut found, cfg);
             }
         }
     }
     let vscode = root.join(".vscode").join("settings.json");
     if vscode.is_file() {
-        let text = read_file(&vscode)?;
+        let text = read_file(&vscode, lang_zh)?;
         if text.to_ascii_lowercase().contains("cursor") {
-            if let Some(cfg) = parse_cursor_text(&vscode, &text)? {
+            if let Some(cfg) = parse_cursor_text(&vscode, &text, lang_zh)? {
                 merge_into(&mut found, cfg);
             }
         }
@@ -196,20 +216,25 @@ fn discover_in_dir(root: &Path) -> Result<Vec<AgentConfig>, String> {
     Ok(found)
 }
 
-fn parse_single_file(path: &Path) -> Result<AgentConfig, String> {
+fn parse_single_file(path: &Path, lang_zh: bool) -> Result<AgentConfig, String> {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let text = read_file(path)?;
+    let text = read_file(path, lang_zh)?;
     if name.ends_with(".rules") {
         if !text.contains("prefix_rule") {
             return Err(format!(
-                "{}: no prefix_rule entries found; not a recognizable Codex rules file",
-                path.display()
+                "{}: {}",
+                path.display(),
+                t(
+                    lang_zh,
+                    "no prefix_rule entries found; not a recognizable Codex rules file",
+                    "未找到 prefix_rule 条目；不是可识别的 Codex 规则文件"
+                )
             ));
         }
-        return Ok(parse_codex_rules_text(path, &text));
+        return Ok(parse_codex_rules_text(path, &text, lang_zh));
     }
     if name.ends_with(".toml") {
         // A lone .toml with neither key is indistinguishable from an
@@ -218,54 +243,73 @@ fn parse_single_file(path: &Path) -> Result<AgentConfig, String> {
         // directory instead, where .codex/config.toml is unambiguous.
         if !text.contains("approval_policy") && !text.contains("sandbox_mode") {
             return Err(format!(
-                "{}: no approval_policy/sandbox_mode found; not a recognizable Codex config (scan the project directory instead)",
-                path.display()
+                "{}: {}",
+                path.display(),
+                t(lang_zh, "no approval_policy/sandbox_mode found; not a recognizable Codex config (scan the project directory instead)", "未找到 approval_policy/sandbox_mode；不是可识别的 Codex 配置（请改为审计项目目录）")
             ));
         }
-        return Ok(parse_codex_toml_text(path, &text));
+        return Ok(parse_codex_toml_text(path, &text, lang_zh));
     }
     if name.ends_with(".json") {
         let lower = text.to_ascii_lowercase();
         if lower.contains("\"permissions\"")
             || name.starts_with("settings") && lower.contains("\"allow\"")
         {
-            return parse_claude_text(path, &text);
+            return parse_claude_text(path, &text, lang_zh);
         }
-        if let Some(cfg) = parse_cursor_text(path, &text)? {
+        if let Some(cfg) = parse_cursor_text(path, &text, lang_zh)? {
             return Ok(cfg);
         }
         return Err(format!(
-            "{}: JSON file with neither Claude Code \"permissions\" nor a recognizable Cursor allowlist",
-            path.display()
+            "{}: {}",
+            path.display(),
+            t(lang_zh, "JSON file with neither Claude Code \"permissions\" nor a recognizable Cursor allowlist", "JSON 文件既无 Claude Code \"permissions\" 也无可识别的 Cursor 放行规则")
         ));
     }
     Err(format!(
-        "{}: unsupported file (expected settings*.json, config.toml, *.rules or a Cursor allowlist JSON)",
-        path.display()
+        "{}: {}",
+        path.display(),
+        t(lang_zh, "unsupported file (expected settings*.json, config.toml, *.rules or a Cursor allowlist JSON)", "不支持的文件（应为 settings*.json、config.toml、*.rules 或 Cursor 放行规则 JSON）")
     ))
 }
 
 // ---------------------------------------------------------------- Claude
 
-fn parse_claude_file(path: &Path) -> Result<AgentConfig, String> {
-    parse_claude_text(path, &read_file(path)?)
+fn parse_claude_file(path: &Path, lang_zh: bool) -> Result<AgentConfig, String> {
+    parse_claude_text(path, &read_file(path, lang_zh)?, lang_zh)
 }
 
-pub fn parse_claude_text(path: &Path, text: &str) -> Result<AgentConfig, String> {
-    let value = json::parse(text).map_err(|e| format!("{}: invalid JSON: {e}", path.display()))?;
+pub fn parse_claude_text(path: &Path, text: &str, lang_zh: bool) -> Result<AgentConfig, String> {
+    let value = json::parse(text).map_err(|e| {
+        format!(
+            "{}: {}: {e}",
+            path.display(),
+            t(lang_zh, "invalid JSON", "JSON 无效")
+        )
+    })?;
     let mut cfg = AgentConfig::new("claude-code", label_for("claude-code"));
     cfg.files.push(path.display().to_string());
     if !matches!(value, Value::Object(_)) {
         return Err(format!(
-            "{}: Claude Code settings must be a JSON object",
-            path.display()
+            "{}: {}",
+            path.display(),
+            t(
+                lang_zh,
+                "Claude Code settings must be a JSON object",
+                "Claude Code 设置必须是 JSON 对象"
+            )
         ));
     }
     let perms = value.get("permissions").cloned().unwrap_or(Value::Null);
     if perms != Value::Null && !matches!(perms, Value::Object(_)) {
         return Err(format!(
-            "{}: \"permissions\" must be an object with allow/ask/deny arrays",
-            path.display()
+            "{}: {}",
+            path.display(),
+            t(
+                lang_zh,
+                "\"permissions\" must be an object with allow/ask/deny arrays",
+                "\"permissions\" 必须是含 allow/ask/deny 数组的对象"
+            )
         ));
     }
     let source = if perms == Value::Null { &value } else { &perms };
@@ -280,8 +324,9 @@ pub fn parse_claude_text(path: &Path, text: &str) -> Result<AgentConfig, String>
         if let Some(v) = source.get(key) {
             let items = v.as_array().ok_or_else(|| {
                 format!(
-                    "{}: permissions.{key} must be an array of strings",
-                    path.display()
+                    "{}: permissions.{key} {}",
+                    path.display(),
+                    t(lang_zh, "must be an array of strings", "必须是字符串数组")
                 )
             })?;
             if items.iter().any(|item| item.as_str().is_none()) {
@@ -296,8 +341,9 @@ pub fn parse_claude_text(path: &Path, text: &str) -> Result<AgentConfig, String>
     if let Some(mode_value) = source.get("defaultMode") {
         let mode = mode_value.as_str().ok_or_else(|| {
             format!(
-                "{}: permissions.defaultMode must be a string",
-                path.display()
+                "{}: permissions.defaultMode {}",
+                path.display(),
+                t(lang_zh, "must be a string", "必须是字符串")
             )
         })?;
         cfg.mode = Some(mode.to_string());
@@ -306,13 +352,23 @@ pub fn parse_claude_text(path: &Path, text: &str) -> Result<AgentConfig, String>
             "default" | "acceptEdits" | "plan" | "bypassPermissions" | "dontAsk"
         ) {
             cfg.notes.push(
-                "unrecognized defaultMode value; modeled as \"default\" (value not echoed)".into(),
+                t(
+                    lang_zh,
+                    "unrecognized defaultMode value; modeled as \"default\" (value not echoed)",
+                    "无法识别的 defaultMode 值；按 \"default\" 建模（不回显该值）",
+                )
+                .into(),
             );
         }
     }
     if cfg.allow.is_empty() && cfg.ask.is_empty() && cfg.deny.is_empty() && cfg.mode.is_none() {
         cfg.notes.push(
-            "no permissions.allow/ask/deny rules found; everything prompts by default".into(),
+            t(
+                lang_zh,
+                "no permissions.allow/ask/deny rules found; everything prompts by default",
+                "未找到 permissions.allow/ask/deny 放行规则；默认一切都会弹窗询问",
+            )
+            .into(),
         );
     }
     Ok(cfg)
@@ -320,13 +376,17 @@ pub fn parse_claude_text(path: &Path, text: &str) -> Result<AgentConfig, String>
 
 // ---------------------------------------------------------------- Codex
 
-fn parse_codex_toml(path: &Path) -> Result<AgentConfig, String> {
-    Ok(parse_codex_toml_text(path, &read_file(path)?))
+fn parse_codex_toml(path: &Path, lang_zh: bool) -> Result<AgentConfig, String> {
+    Ok(parse_codex_toml_text(
+        path,
+        &read_file(path, lang_zh)?,
+        lang_zh,
+    ))
 }
 
 /// Best-effort TOML scan: top-level `approval_policy` / `sandbox_mode`
 /// string assignments. Not a TOML parser.
-pub fn parse_codex_toml_text(path: &Path, text: &str) -> AgentConfig {
+pub fn parse_codex_toml_text(path: &Path, text: &str, lang_zh: bool) -> AgentConfig {
     let mut cfg = AgentConfig::new("codex", label_for("codex"));
     cfg.files.push(path.display().to_string());
     for raw_line in text.lines() {
@@ -352,12 +412,16 @@ pub fn parse_codex_toml_text(path: &Path, text: &str) -> AgentConfig {
     }
     cfg.mode = Some(format!(
         "approval={}, sandbox={}",
-        cfg.approval_policy
-            .as_deref()
-            .unwrap_or("on-request (default)"),
-        cfg.sandbox_mode
-            .as_deref()
-            .unwrap_or("workspace-write (default)")
+        cfg.approval_policy.as_deref().unwrap_or(t(
+            lang_zh,
+            "on-request (default)",
+            "on-request（默认）"
+        )),
+        cfg.sandbox_mode.as_deref().unwrap_or(t(
+            lang_zh,
+            "workspace-write (default)",
+            "workspace-write（默认）"
+        ))
     ));
     if let Some(policy) = &cfg.approval_policy {
         if !matches!(
@@ -365,8 +429,12 @@ pub fn parse_codex_toml_text(path: &Path, text: &str) -> AgentConfig {
             "untrusted" | "on-failure" | "on-request" | "never"
         ) {
             cfg.notes.push(
-                "unrecognized approval_policy value; modeled as on-request (value not echoed)"
-                    .into(),
+                t(
+                    lang_zh,
+                    "unrecognized approval_policy value; modeled as on-request (value not echoed)",
+                    "无法识别的 approval_policy 值；按 on-request 建模（不回显该值）",
+                )
+                .into(),
             );
         }
     }
@@ -376,20 +444,20 @@ pub fn parse_codex_toml_text(path: &Path, text: &str) -> AgentConfig {
             "read-only" | "workspace-write" | "danger-full-access"
         ) {
             cfg.notes.push(
-                "unrecognized sandbox_mode value; modeled as workspace-write (value not echoed)"
+                t(lang_zh, "unrecognized sandbox_mode value; modeled as workspace-write (value not echoed)", "无法识别的 sandbox_mode 值；按 workspace-write 建模（不回显该值）")
                     .into(),
             );
         }
     }
     cfg.notes.push(
-        "Codex parsing is best-effort: approval_policy/sandbox_mode from config.toml, prefix_rule entries from rules/*.rules".into(),
+        t(lang_zh, "Codex parsing is best-effort: approval_policy/sandbox_mode from config.toml, prefix_rule entries from rules/*.rules", "Codex 为尽力解析：config.toml 的 approval_policy/sandbox_mode 与 rules/*.rules 的 prefix_rule 条目").into(),
     );
     cfg
 }
 
 /// Best-effort parse of Codex execpolicy-style rules:
 /// `prefix_rule(pattern = ["git", "push"], decision = "prompt")`.
-pub fn parse_codex_rules_text(path: &Path, text: &str) -> AgentConfig {
+pub fn parse_codex_rules_text(path: &Path, text: &str, lang_zh: bool) -> AgentConfig {
     let mut cfg = AgentConfig::new("codex", label_for("codex"));
     cfg.files.push(path.display().to_string());
     // Commented-out rules are not rules.
@@ -402,15 +470,27 @@ pub fn parse_codex_rules_text(path: &Path, text: &str) -> AgentConfig {
         // justification like "ask (always)" cannot truncate the rule
         // before its decision and flip prompt -> allow.
         let Some(close) = matching_paren(&rest[open..]) else {
-            cfg.notes
-                .push("a prefix_rule entry could not be parsed and was ignored".into());
+            cfg.notes.push(
+                t(
+                    lang_zh,
+                    "a prefix_rule entry could not be parsed and was ignored",
+                    "一条 prefix_rule 无法解析，已忽略",
+                )
+                .into(),
+            );
             break;
         };
         let block = &rest[open + 1..open + close];
         rest = &rest[open + close + 1..];
         let Some(pattern) = extract_string_array(block, "pattern") else {
-            cfg.notes
-                .push("a prefix_rule entry without a pattern array was ignored".into());
+            cfg.notes.push(
+                t(
+                    lang_zh,
+                    "a prefix_rule entry without a pattern array was ignored",
+                    "一条 prefix_rule 缺少 pattern 数组，已忽略",
+                )
+                .into(),
+            );
             continue;
         };
         // execpolicy's default decision is allow when omitted.
@@ -427,13 +507,19 @@ pub fn parse_codex_rules_text(path: &Path, text: &str) -> AgentConfig {
                 // Unknown decision: never silently drop the rule (that
                 // reads as clean); model it as prompt and say so.
                 cfg.ask.push(entry);
-                cfg.notes
-                    .push("a prefix_rule has an unrecognized decision; modeled as prompt".into());
+                cfg.notes.push(
+                    t(
+                        lang_zh,
+                        "a prefix_rule has an unrecognized decision; modeled as prompt",
+                        "一条 prefix_rule 的 decision 无法识别；按 prompt 建模",
+                    )
+                    .into(),
+                );
             }
         }
     }
     cfg.notes.push(
-        "Codex parsing is best-effort: approval_policy/sandbox_mode from config.toml, prefix_rule entries from rules/*.rules".into(),
+        t(lang_zh, "Codex parsing is best-effort: approval_policy/sandbox_mode from config.toml, prefix_rule entries from rules/*.rules", "Codex 为尽力解析：config.toml 的 approval_policy/sandbox_mode 与 rules/*.rules 的 prefix_rule 条目").into(),
     );
     cfg
 }
@@ -561,37 +647,46 @@ fn extract_string_value(block: &str, key: &str) -> Option<String> {
 
 // ---------------------------------------------------------------- Cursor
 
-fn parse_cursor_file(path: &Path) -> Result<Option<AgentConfig>, String> {
-    parse_cursor_text(path, &read_file(path)?)
+fn parse_cursor_file(path: &Path, lang_zh: bool) -> Result<Option<AgentConfig>, String> {
+    parse_cursor_text(path, &read_file(path, lang_zh)?, lang_zh)
 }
 
 /// Best-effort Cursor allowlist extraction. Cursor has stored the agent
 /// command allowlist under several settings keys over time, so allowvet
 /// walks the JSON and collects string arrays under keys that look like
 /// allowlist / denylist / auto-approve settings.
-pub fn parse_cursor_text(path: &Path, text: &str) -> Result<Option<AgentConfig>, String> {
+pub fn parse_cursor_text(
+    path: &Path,
+    text: &str,
+    lang_zh: bool,
+) -> Result<Option<AgentConfig>, String> {
     // Cursor/VS Code settings are JSONC in practice: tolerate comments
     // and trailing commas instead of failing the whole scan.
-    let value = json::parse(&strip_jsonc(text))
-        .map_err(|e| format!("{}: invalid JSON: {e}", path.display()))?;
+    let value = json::parse(&strip_jsonc(text)).map_err(|e| {
+        format!(
+            "{}: {}: {e}",
+            path.display(),
+            t(lang_zh, "invalid JSON", "JSON 无效")
+        )
+    })?;
     let mut cfg = AgentConfig::new("cursor", label_for("cursor"));
     cfg.files.push(path.display().to_string());
     // A bare top-level array is treated as an allowlist file.
     if let Value::Array(_) = value {
         cfg.allow = value.string_items();
     } else {
-        walk_cursor(&value, &mut cfg).map_err(|e| format!("{}: {e}", path.display()))?;
+        walk_cursor(&value, &mut cfg, lang_zh).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     if cfg.allow.is_empty() && cfg.deny.is_empty() && cfg.mode.is_none() {
         return Ok(None);
     }
     cfg.notes.push(
-        "Cursor parsing is best-effort: allowlist/denylist string arrays under recognizable settings keys; file-tool probes are not governed by the terminal allowlist".into(),
+        t(lang_zh, "Cursor parsing is best-effort: allowlist/denylist string arrays under recognizable settings keys; file-tool probes are not governed by the terminal allowlist", "Cursor 为尽力解析：可识别设置键下的 allowlist/denylist 字符串数组；文件工具探针不受终端放行规则管辖").into(),
     );
     Ok(Some(cfg))
 }
 
-fn walk_cursor(value: &Value, cfg: &mut AgentConfig) -> Result<(), String> {
+fn walk_cursor(value: &Value, cfg: &mut AgentConfig, lang_zh: bool) -> Result<(), String> {
     match value {
         Value::Object(pairs) => {
             for (key, val) in pairs {
@@ -607,9 +702,9 @@ fn walk_cursor(value: &Value, cfg: &mut AgentConfig) -> Result<(), String> {
                     || k.contains("auto_approve")
                     || k.contains("commandallow");
                 if is_deny {
-                    cfg.deny.extend(cursor_entries(val)?);
+                    cfg.deny.extend(cursor_entries(val, lang_zh)?);
                 } else if is_allow {
-                    cfg.allow.extend(cursor_entries(val)?);
+                    cfg.allow.extend(cursor_entries(val, lang_zh)?);
                 } else if k.contains("autorun") || k.contains("auto_run") {
                     if let Some(s) = val.as_str() {
                         cfg.mode = Some(format!("autoRun={s}"));
@@ -617,13 +712,13 @@ fn walk_cursor(value: &Value, cfg: &mut AgentConfig) -> Result<(), String> {
                         cfg.mode = Some(format!("autoRun={b}"));
                     }
                 } else {
-                    walk_cursor(val, cfg)?;
+                    walk_cursor(val, cfg, lang_zh)?;
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                walk_cursor(item, cfg)?;
+                walk_cursor(item, cfg, lang_zh)?;
             }
         }
         _ => {}
@@ -635,7 +730,7 @@ fn walk_cursor(value: &Value, cfg: &mut AgentConfig) -> Result<(), String> {
 /// command/pattern string are also accepted), or a single string. Any
 /// other shape is an error rather than a silently dropped allowlist —
 /// dropping it could turn a permissive config into a clean report.
-fn cursor_entries(val: &Value) -> Result<Vec<String>, String> {
+fn cursor_entries(val: &Value, lang_zh: bool) -> Result<Vec<String>, String> {
     match val {
         Value::Str(s) => Ok(vec![s.clone()]),
         Value::Array(items) => {
@@ -649,12 +744,22 @@ fn cursor_entries(val: &Value) -> Result<Vec<String>, String> {
                 {
                     out.push(s.to_string());
                 } else {
-                    return Err("Cursor allowlist/denylist entries must be strings".into());
+                    return Err(t(
+                        lang_zh,
+                        "Cursor allowlist/denylist entries must be strings",
+                        "Cursor allowlist/denylist 条目必须是字符串",
+                    )
+                    .into());
                 }
             }
             Ok(out)
         }
-        _ => Err("Cursor allowlist/denylist must be an array of strings".into()),
+        _ => Err(t(
+            lang_zh,
+            "Cursor allowlist/denylist must be an array of strings",
+            "Cursor allowlist/denylist 必须是字符串数组",
+        )
+        .into()),
     }
 }
 
@@ -751,6 +856,7 @@ mod tests {
         let cfg = parse_claude_text(
             Path::new(".claude/settings.json"),
             r#"{"permissions":{"allow":["Bash(git:*)"],"ask":["Bash(rm:*)"],"deny":["Read(.env)"],"defaultMode":"acceptEdits"}}"#,
+            false,
         )
         .unwrap();
         assert_eq!(cfg.allow, ["Bash(git:*)"]);
@@ -764,6 +870,7 @@ mod tests {
         let cfg = parse_codex_toml_text(
             Path::new(".codex/config.toml"),
             "approval_policy = \"on-request\"\nsandbox_mode = \"workspace-write\"\n",
+            false,
         );
         assert_eq!(cfg.approval_policy.as_deref(), Some("on-request"));
         assert_eq!(cfg.sandbox_mode.as_deref(), Some("workspace-write"));
@@ -773,6 +880,7 @@ mod tests {
             "prefix_rule(pattern = [\"git\", \"status\"], decision = \"allow\")\n\
              prefix_rule(pattern=[\"rm\"], decision=\"forbidden\", justification=\"no\")\n\
              prefix_rule(pattern = [\"git\", \"push\"], decision = \"prompt\")\n",
+            false,
         );
         assert_eq!(cfg.allow, ["git status"]);
         assert_eq!(cfg.deny, ["rm"]);
@@ -784,20 +892,21 @@ mod tests {
         let cfg = parse_cursor_text(
             Path::new(".cursor/settings.json"),
             r#"{"cursor.agent.commandAllowlist":["git","npm test"],"cursor.agent.commandDenylist":["rm -rf"]}"#,
+            false,
         )
         .unwrap()
         .unwrap();
         assert_eq!(cfg.allow, ["git", "npm test"]);
         assert_eq!(cfg.deny, ["rm -rf"]);
 
-        let cfg = parse_cursor_text(Path::new("allowlist.json"), r#"["ls","git status"]"#)
+        let cfg = parse_cursor_text(Path::new("allowlist.json"), r#"["ls","git status"]"#, false)
             .unwrap()
             .unwrap();
         assert_eq!(cfg.allow, ["ls", "git status"]);
 
         // Unrelated JSON is not a Cursor config.
         assert!(
-            parse_cursor_text(Path::new("x.json"), r#"{"theme":"dark"}"#)
+            parse_cursor_text(Path::new("x.json"), r#"{"theme":"dark"}"#, false)
                 .unwrap()
                 .is_none()
         );
@@ -813,7 +922,7 @@ mod tests {
             r#"["Bash(*)"]"#,
         ] {
             assert!(
-                parse_claude_text(Path::new("settings.json"), text).is_err(),
+                parse_claude_text(Path::new("settings.json"), text, false).is_err(),
                 "must error: {text}"
             );
         }
@@ -826,6 +935,7 @@ mod tests {
             "# prefix_rule(pattern=[\"rm\"], decision=\"allow\")\n\
              prefix_rule(pattern=[\"git\", \"push\"], justification=\"ask (always)\", decision=\"prompt\")\n\
              prefix_rule(pattern=[\"curl\"], decision=\"allowed\")\n",
+            false,
         );
         assert!(
             cfg.allow.is_empty(),
@@ -840,6 +950,7 @@ mod tests {
         let cfg = parse_cursor_text(
             Path::new(".cursor/settings.json"),
             "{\n// comment\n\"cursor.agent.commandAllowlist\": \"git\",\n\"cursor.agent.commandDenylist\": [\"rm -rf\",],\n}",
+            false,
         )
         .unwrap()
         .unwrap();
@@ -848,13 +959,14 @@ mod tests {
         // Malformed allowlist shape errors instead of dropping silently.
         assert!(parse_cursor_text(
             Path::new(".cursor/settings.json"),
-            r#"{"cursor.agent.commandAllowlist":123}"#
+            r#"{"cursor.agent.commandAllowlist":123}"#,
+            false,
         )
         .is_err());
     }
 
     #[test]
     fn invalid_claude_json_is_an_error_not_a_pass() {
-        assert!(parse_claude_text(Path::new("settings.json"), "{oops").is_err());
+        assert!(parse_claude_text(Path::new("settings.json"), "{oops", false).is_err());
     }
 }

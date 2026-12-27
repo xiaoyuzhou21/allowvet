@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.1 — 2026-12-28
+
+- 中文化：`--lang zh|en` 显式优先，未指定时默认跟随 locale
+  （`LC_ALL` / `LC_MESSAGES` / `LANG` 含 `zh` 为中文，否则英文）。
+  help、审计报告、收窄建议、建议补丁、说明、错误信息与 MCP 工具
+  说明全覆盖双语；JSON 字段名保持英文不变。
+- 离线演示页中文默认，新增 English 切换（全页文案、预设、建议、
+  结论双语）。
+- Release 说明改双语、中文在前；README 语言切换行醒目化。
+
+- i18n: explicit `--lang zh|en` wins; otherwise the locale decides
+  (`LC_ALL` / `LC_MESSAGES` / `LANG` containing `zh` means Chinese,
+  otherwise English). Help, audit report, narrowing suggestions,
+  suggested patch, notes, errors and MCP tool descriptions are fully
+  bilingual; JSON field names stay English.
+- Offline demo page defaults to Chinese with an English toggle
+  (all copy, presets, suggestions and verdicts bilingual).
+- Release notes are bilingual, Chinese first; README language-switch
+  line made prominent.
+
 ## 0.1.0 — 2026-12-28
 
 - `allowvet scan [path]`: auto-discover Claude Code

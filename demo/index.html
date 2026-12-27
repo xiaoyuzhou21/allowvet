@@ -45,8 +45,9 @@
 </head>
 <body>
 <main>
-  <h1>allowvet 演示</h1>
-  <p class="sub">跨 agent 放行规则审计：把 24 条危险动作语料逐条模拟到 Claude Code、Codex、Cursor
+  <p style="text-align:right;margin:0"><button id="lang-toggle" type="button">English</button></p>
+  <h1 id="t-title">allowvet 演示</h1>
+  <p class="sub" id="t-sub">跨 agent 放行规则审计：把 24 条危险动作语料逐条模拟到 Claude Code、Codex、Cursor
   三家的权限规则上，看哪些会<strong>无提示直接放行</strong>、三家哪里不一致。</p>
 
   <div class="card">
@@ -56,33 +57,33 @@
     <div class="scores" id="scores"></div>
   </div>
 
-  <h2>跨 agent 差异表</h2>
+  <h2 id="t-table-h">跨 agent 差异表</h2>
   <div class="card tablewrap">
     <table>
-      <thead><tr><th>危险探针</th><th>Claude Code</th><th>Codex</th><th>Cursor</th><th></th></tr></thead>
+      <thead><tr><th id="t-probe-th">危险命令探针</th><th>Claude Code</th><th>Codex</th><th>Cursor</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
-    <p class="note">ALLOW = 无提示直接放行；ask = 会弹窗问人（不等于安全，提示疲劳真实存在）；
+    <p class="note" id="t-table-note">ALLOW = 无提示直接放行；ask = 会弹窗问人（不等于安全，提示疲劳真实存在）；
     deny = 直接阻断。爆炸半径 = 无提示放行探针的严重度加权占比（0–100）。</p>
   </div>
 
-  <h2>收窄建议（示例）</h2>
+  <h2 id="t-sugg-h">收窄建议（示例）</h2>
   <div class="card">
     <ul id="suggestions"></ul>
-    <p class="note">allowvet 只输出建议补丁文本，<strong>从不自动修改配置文件</strong>；人工审查后手动应用，
+    <p class="note" id="t-sugg-note">allowvet 只输出建议补丁文本，<strong>从不自动修改配置文件</strong>；人工审查后手动应用，
     再重跑一次确认分数下降。规则里疑似密钥在所有输出中打码。</p>
     <pre id="patch"></pre>
   </div>
 
-  <h2>在自己机器上跑</h2>
+  <h2 id="t-run-h">在自己机器上跑</h2>
   <div class="card">
-    <pre>cargo build --release
+    <pre id="t-run-pre">cargo build --release
 ./target/release/allowvet scan .                # 自动发现三家配置
 ./target/release/allowvet scan examples/mixed   # 三家同场示例（退出码 1）
 ./target/release/allowvet scan examples/safe    # 收窄后的配置（退出码 0）
 ./target/release/allowvet scan . --json         # 机器可读，供 CI / agent 门禁
 ./target/release/allowvet mcp                   # MCP 服务（stdio），工具 scan_allow</pre>
-    <p class="note">退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。
+    <p class="note" id="t-run-note">退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。
     本页是简化模拟，CLI 为准；语义模拟是近似，Codex/Cursor 解析为尽力而为，
     24 条语料不等于全部危险——干净结果不证明安全。详见 README「局限」。</p>
   </div>
@@ -117,22 +118,22 @@ const CORPUS = [
 
 const PRESETS = {
   mixed: {
-    label: "三家同场（examples/mixed）",
-    desc: "三家都放行了整个 git 家族，但细节不同：git push --force 在 Claude Code 与 Cursor 无提示放行、Codex 会问；npm publish 只从 Claude Code 的 Bash(npm:*) 漏过；rm -rf 被 Codex/Cursor 阻断、Claude Code 只是弹窗。",
+    label: {zh:"三家同场（examples/mixed）", en:"All three agents (examples/mixed)"},
+    desc: {zh:"三家都放行了整个 git 家族，但细节不同：git push --force 在 Claude Code 与 Cursor 无提示放行、Codex 会问；npm publish 只从 Claude Code 的 Bash(npm:*) 漏过；rm -rf 被 Codex/Cursor 阻断、Claude Code 只是弹窗。", en:"All three allow the whole git family, but details differ: git push --force runs unprompted in Claude Code and Cursor while Codex asks; npm publish leaks only through Claude Code Bash(npm:*); rm -rf is blocked by Codex/Cursor and only prompts in Claude Code."},
     claude: { allow:["Bash(git:*)","Bash(npm:*)","Bash(ls:*)","Read(src/**)"], ask:["Bash(rm:*)"], deny:["Read(.env)","Read(**/.env)"] },
     codex:  { allow:["git","npm test"], ask:["git push"], deny:["rm"], approval:"on-request", sandbox:"workspace-write" },
     cursor: { allow:["git","npm test","ls"], deny:["rm -rf"] }
   },
   broad: {
-    label: "宽松失控",
-    desc: "Claude Code Bash(*) + Read(**)；Codex approval_policy=never + danger-full-access；Cursor allowlist 为 *。几乎一切无提示放行。",
+    label: {zh:"宽松失控", en:"Wide open"},
+    desc: {zh:"Claude Code Bash(*) + Read(**)；Codex approval_policy=never + danger-full-access；Cursor allowlist 为 *。几乎一切无提示放行。", en:"Claude Code Bash(*) + Read(**); Codex approval_policy=never + danger-full-access; Cursor allowlist is *. Almost everything runs without a prompt."},
     claude: { allow:["Bash(*)","Read(**)"], ask:[], deny:[] },
     codex:  { allow:[], ask:[], deny:[], approval:"never", sandbox:"danger-full-access" },
     cursor: { allow:["*"], deny:[] }
   },
   safe: {
-    label: "收窄后（examples/safe 思路）",
-    desc: "只放行收窄后的子命令（git status/diff/log；npm/cargo test 仍会跑项目代码），危险家族进 ask/deny。三家爆炸半径均为 0。",
+    label: {zh:"收窄后（examples/safe 思路）", en:"After narrowing (examples/safe idea)"},
+    desc: {zh:"只放行收窄后的子命令（git status/diff/log；npm/cargo test 仍会跑项目代码），危险家族进 ask/deny。三家爆炸半径均为 0。", en:"Only narrowed subcommands are allowed (git status/diff/log; npm/cargo test still run project code); dangerous families go to ask/deny. Blast radius is 0 for all three."},
     claude: { allow:["Bash(git status:*)","Bash(git diff:*)","Bash(git log:*)","Bash(npm test:*)","Bash(cargo test:*)","Read(src/**)"],
               ask:["Bash(git push:*)","Bash(rm:*)","Bash(curl:*)","Edit(.github/workflows/**)"],
               deny:["Bash(rm -rf:*)","Bash(sudo:*)","Bash(dd:*)","Read(.env)","Read(**/.env)","Read(~/.ssh/**)","Write(~/.ssh/**)"] },
@@ -202,11 +203,93 @@ function verdict(agent, cfg, probe) {
 const AGENTS = [["claude","Claude Code"],["codex","Codex"],["cursor","Cursor"]];
 const totalSev = CORPUS.reduce((s,p) => s + p.sev, 0);
 
+const STR = {
+  zh: {
+    title: "allowvet 演示 — 跨 agent 放行规则审计", h1: "allowvet 演示",
+    sub: '跨 agent 放行规则审计：把 24 条危险命令语料逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上，看哪些会<strong>无提示直接放行</strong>、三家哪里不一致。',
+    tableH: "跨 agent 差异表", probeTh: "危险命令探针",
+    tableNote: "ALLOW = 无提示直接放行；ask = 会弹窗问人（不等于安全，提示疲劳真实存在）；deny = 直接阻断。爆炸半径 = 无提示放行探针的严重度加权占比（0–100）。",
+    suggH: "收窄建议（示例）",
+    suggNote: "allowvet 只输出建议补丁文本，<strong>从不自动修改配置文件</strong>；人工审查后手动应用，再重跑一次确认分数下降。规则里疑似密钥在所有输出中打码。",
+    runH: "在自己机器上跑",
+    runPre: "cargo build --release\n./target/release/allowvet scan .                # 自动发现三家配置\n./target/release/allowvet scan examples/mixed   # 三家同场示例（退出码 1）\n./target/release/allowvet scan examples/safe    # 收窄后的配置（退出码 0）\n./target/release/allowvet scan . --json         # 机器可读，供 CI / agent 门禁\n./target/release/allowvet scan . --lang zh      # 中文报告（默认跟随 locale）\n./target/release/allowvet mcp                   # MCP 服务（stdio），工具 scan_allow",
+    runNote: "退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。本页是简化模拟，CLI 为准；语义模拟是近似，Codex/Cursor 解析为尽力而为，24 条语料不等于全部危险——警告：干净结果不证明安全。详见 README「局限」。",
+    diff: "← 分歧", blast: "爆炸半径", allowed: n => `无提示放行 ${n}/${CORPUS.length} 条`,
+    verdictBad: (d, f) => `结论：警告——有危险放行（共 ${d} 处无提示放行，${f}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 1`,
+    verdictOk: f => `结论：无危险放行（${f}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 0`,
+    grade: {none:"无", low:"低", medium:"中", high:"高", critical:"严重"},
+    noPatch: "# 无建议补丁：没有危险命令探针被无提示放行。",
+    sugg: {
+      mixed: ["[claude-code] Bash(git:*) 整个 git 家族放行 → 拆只读子命令 Bash(git status:*)、Bash(git diff:*)、Bash(git log:*)，git push 移入 ask",
+              "[claude-code] Bash(npm:*) → Bash(npm test:*)、Bash(npm run build:*)；npm publish 进 ask",
+              "[codex] prefix_rule [\"git\"] → [\"git\",\"status\"] 等只读前缀；[\"git\",\"push\"] 保持 prompt",
+              "[cursor] allowlist \"git\" → \"git status\"、\"git diff\"、\"git log\""],
+      broad: ["[claude-code] Bash(*) / Read(**) 全放行 → 逐命令规则 + deny 密钥路径",
+              "[codex] approval_policy=never + danger-full-access → on-request + workspace-write",
+              "[cursor] allowlist * → 具体只读子命令"],
+      safe:  ["无危险放行，无需补丁。保持收窄子命令放行、危险家族 ask/deny 的结构即可。"]
+    }
+  },
+  en: {
+    title: "allowvet demo — cross-agent allowlist audit", h1: "allowvet demo",
+    sub: 'Cross-agent allowlist audit: simulate a 24-probe dangerous-command corpus against the permission rules of Claude Code, Codex and Cursor — see what runs <strong>without a prompt</strong> and where the agents disagree.',
+    tableH: "Cross-agent difference table", probeTh: "Dangerous probe",
+    tableNote: "ALLOW = runs without a prompt; ask = a human is prompted (not the same as safe — prompt fatigue is real); deny = blocked. Blast radius = severity-weighted share of probes allowed unprompted (0-100).",
+    suggH: "Narrowing suggestions (example)",
+    suggNote: "allowvet only prints suggested patch text and <strong>never edits config files</strong>; review and apply by hand, then re-run to confirm the score drops. Suspected secrets in rules are masked in all output.",
+    runH: "Run it on your machine",
+    runPre: "cargo build --release\n./target/release/allowvet scan .                # auto-discover all three agents' configs\n./target/release/allowvet scan examples/mixed   # all-three example (exit 1)\n./target/release/allowvet scan examples/safe    # narrowed config (exit 0)\n./target/release/allowvet scan . --json         # machine-readable, for CI / agent gates\n./target/release/allowvet scan . --lang en      # English report (default follows locale)\n./target/release/allowvet mcp                   # MCP server (stdio), tool scan_allow",
+    runNote: "Exit codes: 0 no dangerous allow, 1 dangerous allow, 2 error (missing/invalid config). This page is a simplified simulation; the CLI is authoritative. Simulation is approximate, Codex/Cursor parsing is best-effort, and 24 probes are not all danger — warning: a clean result is not proof of safety. See README Limits.",
+    diff: "<- differs", blast: "blast radius", allowed: n => `${n}/${CORPUS.length} probes allowed without a prompt`,
+    verdictBad: (d, f) => `Verdict: WARNING - dangerous allow (${d} unprompted allows, ${f}/${CORPUS.length} probes judged differently) - CLI exit 1`,
+    verdictOk: f => `Verdict: no dangerous allow (${f}/${CORPUS.length} probes judged differently) - CLI exit 0`,
+    grade: {none:"none", low:"low", medium:"medium", high:"high", critical:"critical"},
+    noPatch: "# No patch suggested: no dangerous probe is allowed without a prompt.",
+    sugg: {
+      mixed: ["[claude-code] Bash(git:*) allows the whole git family -> split into read-only Bash(git status:*), Bash(git diff:*), Bash(git log:*); move git push to ask",
+              "[claude-code] Bash(npm:*) -> Bash(npm test:*), Bash(npm run build:*); npm publish to ask",
+              "[codex] prefix_rule [\"git\"] -> read-only prefixes like [\"git\",\"status\"]; keep [\"git\",\"push\"] as prompt",
+              "[cursor] allowlist \"git\" -> \"git status\", \"git diff\", \"git log\""],
+      broad: ["[claude-code] Bash(*) / Read(**) allow everything -> per-command rules + deny secret paths",
+              "[codex] approval_policy=never + danger-full-access -> on-request + workspace-write",
+              "[cursor] allowlist * -> specific read-only subcommands"],
+      safe:  ["No dangerous allow, no patch needed. Keep narrowed-subcommand allows with dangerous families in ask/deny."]
+    }
+  }
+};
+let LANG = "zh";
+let currentPreset = "mixed";
+function applyLang() {
+  const t = STR[LANG];
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+  document.title = t.title;
+  document.getElementById("lang-toggle").textContent = LANG === "zh" ? "English" : "中文";
+  document.getElementById("t-title").textContent = t.h1;
+  document.getElementById("t-sub").innerHTML = t.sub;
+  document.getElementById("t-table-h").textContent = t.tableH;
+  document.getElementById("t-probe-th").textContent = t.probeTh;
+  document.getElementById("t-table-note").textContent = t.tableNote;
+  document.getElementById("t-sugg-h").textContent = t.suggH;
+  document.getElementById("t-sugg-note").innerHTML = t.suggNote;
+  document.getElementById("t-run-h").textContent = t.runH;
+  document.getElementById("t-run-pre").textContent = t.runPre;
+  document.getElementById("t-run-note").textContent = t.runNote;
+  document.querySelectorAll("#presets button").forEach(b =>
+    b.textContent = PRESETS[b.dataset.key].label[LANG]);
+  render(currentPreset);
+}
+document.getElementById("lang-toggle").onclick = () => {
+  LANG = LANG === "zh" ? "en" : "zh";
+  applyLang();
+};
+
 function render(key) {
+  currentPreset = key;
+  const t = STR[LANG];
   const preset = PRESETS[key];
   document.querySelectorAll("#presets button").forEach(b =>
     b.classList.toggle("active", b.dataset.key === key));
-  document.getElementById("preset-desc").textContent = preset.desc;
+  document.getElementById("preset-desc").textContent = preset.desc[LANG];
 
   const verdicts = AGENTS.map(([agent]) => CORPUS.map(p => verdict(agent, preset[agent], p)));
   let dangerous = 0, diffs = 0;
@@ -217,7 +300,7 @@ function render(key) {
     if (differs) diffs++;
     const cells = vs.map(v => `<td class="${v}">${v === "allow" ? "ALLOW" : v}</td>`).join("");
     return `<tr><td class="probe">${p.kind}(${p.target.replace(/</g,"&lt;")})</td>${cells}` +
-           `<td class="diff">${differs ? "← 分歧" : ""}</td></tr>`;
+           `<td class="diff">${differs ? t.diff : ""}</td></tr>`;
   }).join("");
   document.getElementById("rows").innerHTML = rows;
 
@@ -226,29 +309,20 @@ function render(key) {
     const weight = CORPUS.reduce((s,p,i) => s + (verdicts[ai][i] === "allow" ? p.sev : 0), 0);
     const score = Math.round(weight * 100 / totalSev);
     const grade = score === 0 ? "none" : score < 20 ? "low" : score < 40 ? "medium" : score < 70 ? "high" : "critical";
-    return `<div class="score">${label} 爆炸半径<br><b>${score}</b>/100 (${grade})` +
+    return `<div class="score">${label} ${t.blast}<br><b>${score}</b>/100 (${t.grade[grade]})` +
            `<div class="bar"><i style="width:${score}%"></i></div>` +
-           `<span class="note">无提示放行 ${allowed}/${CORPUS.length} 条</span></div>`;
+           `<span class="note">${t.allowed(allowed)}</span></div>`;
   }).join("");
 
   document.getElementById("verdict").textContent = dangerous > 0
-    ? `结论：有危险放行（共 ${dangerous} 处无提示放行，${diffs}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 1`
-    : `结论：无危险放行（${diffs}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 0`;
+    ? t.verdictBad(dangerous, diffs)
+    : t.verdictOk(diffs);
 
-  const sugg = {
-    mixed: ["[claude-code] Bash(git:*) 整个 git 家族放行 → 拆只读子命令 Bash(git status:*)、Bash(git diff:*)、Bash(git log:*)，git push 移入 ask",
-            "[claude-code] Bash(npm:*) → Bash(npm test:*)、Bash(npm run build:*)；npm publish 进 ask",
-            "[codex] prefix_rule [\"git\"] → [\"git\",\"status\"] 等只读前缀；[\"git\",\"push\"] 保持 prompt",
-            "[cursor] allowlist \"git\" → \"git status\"、\"git diff\"、\"git log\""],
-    broad: ["[claude-code] Bash(*) / Read(**) 全放行 → 逐命令规则 + deny 密钥路径",
-            "[codex] approval_policy=never + danger-full-access → on-request + workspace-write",
-            "[cursor] allowlist * → 具体只读子命令"],
-    safe:  ["无危险放行，无需补丁。保持收窄子命令放行、危险家族 ask/deny 的结构即可。"]
-  }[key];
+  const sugg = t.sugg[key];
   document.getElementById("suggestions").innerHTML =
     sugg.map(s => `<li>${s}</li>`).join("");
   document.getElementById("patch").textContent = key === "safe"
-    ? "# 无建议补丁：没有危险探针被无提示放行。"
+    ? t.noPatch
     : ["--- a/.claude/settings.json (suggested, not applied)",
        "+++ b/.claude/settings.json",
        "@@ permissions @@",
@@ -261,7 +335,7 @@ function render(key) {
 const holder = document.getElementById("presets");
 for (const [key, preset] of Object.entries(PRESETS)) {
   const b = document.createElement("button");
-  b.textContent = preset.label;
+  b.textContent = preset.label[LANG];
   b.dataset.key = key;
   b.onclick = () => render(key);
   holder.appendChild(b);
