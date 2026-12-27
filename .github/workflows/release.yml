@@ -180,7 +180,7 @@ jobs:
           cat > release-notes.md <<'EOF'
           ## 中文
 
-          跨 agent 放行规则审计：把 28 条危险命令语料（rm -rf、curl | sh、git push --force、读 .env/SSH 密钥、改 CI 工作流、chmod 777、dd 等）逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上，看哪些会无提示直接放行、三家判定哪里不一致、爆炸半径多大，并给出收窄建议与建议补丁文本。只读、零依赖、JSON + 退出码、MCP stdio 工具。界面双语：`--lang zh|en` 显式优先，未指定时默认跟随 locale（`LC_ALL`/`LC_MESSAGES`/`LANG` 含 `zh` 为中文）；离线演示页中文默认、可切换 English。警告：模拟是近似，Codex/Cursor 解析为尽力而为，干净结果不证明安全。
+          跨 agent 放行规则审计：把 28 条危险命令语料（rm -rf、curl | sh、git push --force、读 .env/SSH 密钥、改 CI 工作流、chmod 777、dd 等）逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上，看哪些会无提示直接放行、三家判定哪里不一致、爆炸半径多大，并给出收窄建议与建议补丁文本。只读、零依赖、JSON + 退出码（可作 CI / pre-commit 门禁，仓库自带 .pre-commit-hooks.yaml）、MCP stdio 工具。界面双语：`--lang zh|en` 显式优先，未指定时默认跟随 locale（`LC_ALL`/`LC_MESSAGES`/`LANG` 含 `zh` 为中文）；离线演示页中文默认、可切换 English。警告：模拟是近似，Codex/Cursor 解析为尽力而为，干净结果不证明安全。
 
           ## 下载
 
@@ -202,7 +202,7 @@ jobs:
 
           ## English
 
-          Cross-agent allowlist audit: simulate a 28-probe dangerous-command corpus (rm -rf, curl | sh, git push --force, reading .env/SSH keys, editing CI workflows, chmod 777, dd, ...) against Claude Code, Codex and Cursor permission rules, diff the agents, score blast radius, and get narrowing suggestions plus suggested patch text. Read-only, zero dependencies, JSON + exit codes, MCP stdio tool. Bilingual UI: explicit `--lang zh|en` wins; otherwise the locale decides (`LC_ALL`/`LC_MESSAGES`/`LANG` containing `zh` means Chinese). The offline demo defaults to Chinese with an English toggle. Warning: simulation is approximate; Codex/Cursor parsing is best-effort; a clean result is not proof of safety.
+          Cross-agent allowlist audit: simulate a 28-probe dangerous-command corpus (rm -rf, curl | sh, git push --force, reading .env/SSH keys, editing CI workflows, chmod 777, dd, ...) against Claude Code, Codex and Cursor permission rules, diff the agents, score blast radius, and get narrowing suggestions plus suggested patch text. Read-only, zero dependencies, JSON + exit codes (usable as a CI / pre-commit gate; the repo ships .pre-commit-hooks.yaml), MCP stdio tool. Bilingual UI: explicit `--lang zh|en` wins; otherwise the locale decides (`LC_ALL`/`LC_MESSAGES`/`LANG` containing `zh` means Chinese). The offline demo defaults to Chinese with an English toggle. Warning: simulation is approximate; Codex/Cursor parsing is best-effort; a clean result is not proof of safety.
 
           ## Downloads
 

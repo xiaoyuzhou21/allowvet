@@ -251,3 +251,41 @@ fn invalid_lang_errors_in_locale_language() {
     assert_eq!(code, 2);
     assert!(stderr.contains("未知参数"), "{stderr}");
 }
+
+#[test]
+fn gate_docs_hook_and_version_stay_in_sync() {
+    // The CI / pre-commit gate section (PR #4) originally documented
+    // wrong exit codes; guard the corrected wording, the shipped
+    // hook definition and the pinned version in both READMEs.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let version = env!("CARGO_PKG_VERSION");
+    let hook = std::fs::read_to_string(root.join(".pre-commit-hooks.yaml")).unwrap();
+    for needle in [
+        "- id: allowvet",
+        "entry: allowvet",
+        "args: [scan, .]",
+        "language: rust",
+        "pass_filenames: false",
+        "always_run: true",
+    ] {
+        assert!(hook.contains(needle), "hook missing {needle}:\n{hook}");
+    }
+    let en = std::fs::read_to_string(root.join("README.md")).unwrap();
+    assert!(en.contains("## Use as a CI / pre-commit gate"), "{en}");
+    assert!(en.contains("fails with exit code `1`"), "{en}");
+    assert!(en.contains(&format!("--tag v{version}")), "{en}");
+    assert!(en.contains(&format!("rev: v{version}")), "{en}");
+    let zh = std::fs::read_to_string(root.join("README.zh-CN.md")).unwrap();
+    assert!(zh.contains("## 用作 CI / pre-commit 门禁"), "{zh}");
+    assert!(zh.contains("以退出码 `1` 失败"), "{zh}");
+    assert!(zh.contains(&format!("--tag v{version}")), "{zh}");
+    assert!(zh.contains(&format!("rev: v{version}")), "{zh}");
+    // The wrong mapping from the original PR must not come back.
+    for doc in [&en, &zh] {
+        assert!(!doc.contains("`3` no input"), "{doc}");
+        assert!(
+            !doc.contains("exit code `2` when any checked rule"),
+            "{doc}"
+        );
+    }
+}

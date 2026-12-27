@@ -149,6 +149,51 @@ Agent Skill 在 [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md)，
   格式罕见的密钥仍可能被回显。报告在你亲眼看过之前按敏感
   信息对待。
 
+## 用作 CI / pre-commit 门禁
+
+有规则无提示放行危险动作时 allowvet 以非零码退出，所以可以拿它
+在 CI 或 pre-commit 里把关 agent 权限文件的变更。退出码：`0`
+没有危险探针被无提示放行，`1` 至少一条危险探针会无提示运行，
+`2` 错误（用法错误、配置无效、或没找到配置）。注意退出码 `2`
+同样会让任务失败——仓库里根本没有 agent 配置时门禁无从检查，
+应把路径指对，而不是忽略失败。
+
+GitHub Actions 示例（`.github/workflows/allowvet.yml`）：
+
+```yaml
+name: allowvet
+on: [push, pull_request]
+jobs:
+  allowvet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install allowvet
+        run: cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.3 --locked
+      - name: Audit agent allowlists
+        run: allowvet scan .
+```
+
+任一被查规则会无提示放行危险动作时，任务以退出码 `1` 失败；
+修掉或收窄被标记的规则后重跑。想要日志里机器可读的结果就加
+`--json`。
+
+同样的检查也能当 [pre-commit](https://pre-commit.com/) 钩子——
+本仓库自带 `.pre-commit-hooks.yaml`，过宽的 allowlist 变更在
+提交前就会被拦下：
+
+```yaml
+repos:
+  - repo: https://github.com/xiaoyuzhou21/allowvet
+    rev: v0.1.3
+    hooks:
+      - id: allowvet
+        # args: [scan, path/to/project]  # 默认 [scan, .]
+```
+
+钩子每次提交都跑（agent 配置文件少、扫描只读），默认扫仓库
+根目录，可用 `args` 改路径。
+
 ## 示例
 
 [`examples/`](examples/) 有三家各自的样例、`mixed/` 三家同场

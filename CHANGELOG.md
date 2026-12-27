@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.3 — 2026-12-28
+
+- 新增 CI / pre-commit 门禁用法（感谢 @sapeyasapeya-create 的
+  PR #4 关闭 issue #1；合并后修正了其中退出码说明——实际是
+  `0` 干净 / `1` 危险放行 / `2` 错误——并同步中文 README）。
+  仓库自带 `.pre-commit-hooks.yaml`（`id: allowvet`，默认
+  `scan .`，可用 `args` 改路径），GitHub Actions 示例固定
+  `--tag v0.1.3`。新增测试守住双语门禁章节、钩子定义与版本号
+  一致，防文档漂移。模拟口径不变：仍是近似模拟。
+
+- CI / pre-commit gate usage (thanks @sapeyasapeya-create, PR #4
+  closing issue #1; exit-code wording corrected after merge —
+  actual codes are `0` clean / `1` dangerous allow / `2` error —
+  and the Chinese README synced). The repo now ships
+  `.pre-commit-hooks.yaml` (`id: allowvet`, defaults to `scan .`,
+  override via `args`); the GitHub Actions example pins
+  `--tag v0.1.3`. A new test guards the bilingual gate sections,
+  the hook definition and the version string against doc drift.
+  Simulation stays approximate.
+
 ## 0.1.2 — 2026-12-28
 
 - 语料 24 → 28 条：新增 `python3 -c` 借放行解释器执行任意代码

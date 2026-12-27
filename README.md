@@ -165,6 +165,52 @@ Honest list; a clean allowvet run is **not** proof an agent is safe.
   could still be echoed. Treat reports as sensitive until you have
   eyeballed them.
 
+## Use as a CI / pre-commit gate
+
+allowvet exits non-zero when a rule auto-allows a dangerous action, so
+it can gate changes to agent permission files in CI or pre-commit.
+Exit codes: `0` no dangerous probe allowed without a prompt, `1` at
+least one dangerous probe runs unprompted, `2` error (bad usage,
+invalid config, or no config found). Note exit `2` also fails the
+job — if a repo has no agent config at all, the gate has nothing to
+check, so point it at the right path instead of ignoring the failure.
+
+GitHub Actions example (`.github/workflows/allowvet.yml`):
+
+```yaml
+name: allowvet
+on: [push, pull_request]
+jobs:
+  allowvet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install allowvet
+        run: cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.3 --locked
+      - name: Audit agent allowlists
+        run: allowvet scan .
+```
+
+The job fails with exit code `1` when any checked rule would
+auto-allow a dangerous action; fix or narrow the flagged rule and
+re-run. Add `--json` if you want machine-readable findings in the log.
+
+The same check works as a [pre-commit](https://pre-commit.com/) hook —
+this repo ships `.pre-commit-hooks.yaml`, so over-broad allowlist
+changes are caught before they are committed:
+
+```yaml
+repos:
+  - repo: https://github.com/xiaoyuzhou21/allowvet
+    rev: v0.1.3
+    hooks:
+      - id: allowvet
+        # args: [scan, path/to/project]  # default: [scan, .]
+```
+
+The hook always runs (agent configs are few and the scan is
+read-only) and scans the repo root unless you override `args`.
+
 ## Examples
 
 [`examples/`](examples/) has per-agent samples, a `mixed/` project with
@@ -197,26 +243,3 @@ Zero dependencies; Rust ≥ 1.74. MIT licensed — see [LICENSE](LICENSE).
 Security policy: [SECURITY.md](SECURITY.md). Changes:
 [CHANGELOG.md](CHANGELOG.md). Contributing:
 [CONTRIBUTING.md](CONTRIBUTING.md).
-## Use as a CI / pre-commit gate
-
-allowvet exits non-zero when a rule auto-allows a dangerous action, so it can gate changes to agent permission files in CI or pre-commit. Exit codes: `0` clean, `1` usage/IO error, `2` at least one auto-allow finding, `3` no input files found.
-
-GitHub Actions example (`.github/workflows/allowvet.yml`):
-
-```yaml
-name: allowvet
-on: [push, pull_request]
-jobs:
-  allowvet:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install allowvet
-        run: cargo install --git https://github.com/xiaoyuzhou21/allowvet
-      - name: Audit agent allowlists
-        run: allowvet .
-```
-
-The job fails with exit code `2` when any checked rule would auto-allow a dangerous action; fix or narrow the flagged rule and re-run. Add `--json` if you want machine-readable findings in the log.
-
-The same check works as a pre-commit hook — add a local hook that runs `allowvet .` so over-broad allowlist changes are caught before they are committed.

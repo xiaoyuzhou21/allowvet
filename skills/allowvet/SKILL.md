@@ -80,3 +80,12 @@ If your client supports MCP, `allowvet mcp` exposes `scan_allow`
 (`{ "path": "…" }`). The result JSON includes `exit_code` (0/1/2)
 with the same meaning as the CLI; `isError` is true only when the
 scan itself failed.
+
+## CI / pre-commit gate
+
+The repo ships `.pre-commit-hooks.yaml` (`id: allowvet`, defaults to
+`scan .`, override with `args: [scan, path]`). In CI, install with
+`cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.3 --locked`
+and run `allowvet scan .`; exit `1` means a dangerous allow, exit `2`
+means the audit could not run (including no config found) — never
+treat `2` as clean.

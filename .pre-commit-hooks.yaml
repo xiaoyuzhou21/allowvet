@@ -1,0 +1,11 @@
+- id: allowvet
+  name: allowvet (agent allowlist audit)
+  description: >-
+    Simulate a 28-probe dangerous-command corpus against Claude Code,
+    Codex and Cursor permission rules; fail when a rule auto-allows a
+    dangerous action (exit 1) or no config is found (exit 2).
+  entry: allowvet
+  args: [scan, .]
+  language: rust
+  pass_filenames: false
+  always_run: true
