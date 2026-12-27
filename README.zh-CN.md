@@ -7,8 +7,11 @@
 
 [English](README.md)
 
-> 状态：本地原型（0.1.0），尚未发布到 crates.io / GitHub Release，
-> 从源码构建。语义模拟是各 agent 真实权限引擎的**近似**，见
+> 状态：v0.1.0。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
+> Windows（x86_64）预编译包见
+> [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
+> （用 `SHA256SUMS.txt` 校验）；也可 `cargo build --release` 从源码构建。
+> 尚未发布到 crates.io。语义模拟是各 agent 真实权限引擎的**近似**，见
 > [局限](#局限)。
 
 ## 为什么

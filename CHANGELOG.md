@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — unreleased (local prototype)
+## 0.1.0 — 2026-12-28
 
 - `allowvet scan [path]`: auto-discover Claude Code
   `.claude/settings*.json`, Codex `.codex/config.toml` +

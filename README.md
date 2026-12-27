@@ -7,8 +7,11 @@ and Cursor, shows where the agents disagree, scores the blast radius of
 
 [中文说明](README.zh-CN.md)
 
-> Status: local prototype (0.1.0). Not yet published to crates.io or as
-> GitHub releases; build from source. The simulation is an
+> Status: v0.1.0. Prebuilt binaries for Linux (x86_64/arm64), macOS
+> (arm64/x86_64) and Windows (x86_64) are on the
+> [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
+> page (verify with `SHA256SUMS.txt`); or build from source with
+> `cargo build --release`. Not yet on crates.io. The simulation is an
 > **approximation** of each agent's real permission engine — see
 > [Limits](#limits).
 
