@@ -1,6 +1,6 @@
 [package]
 name = "allowvet"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 rust-version = "1.74"
 description = "Cross-agent allowlist audit: simulate a dangerous-command corpus against Claude Code, Codex and Cursor permission rules, diff the agents, and suggest narrowing patches. Read-only, zero dependencies."

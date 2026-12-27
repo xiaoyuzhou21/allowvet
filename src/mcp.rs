@@ -55,8 +55,8 @@ fn handle_line(line: &str, lang_zh: bool) -> Option<String> {
             "{{\"jsonrpc\":\"2.0\",\"id\":{id_json},\"result\":{{\"tools\":[{{\"name\":\"scan_allow\",\"description\":{},\"inputSchema\":{{\"type\":\"object\",\"properties\":{{\"path\":{{\"type\":\"string\",\"description\":{}}}}},\"additionalProperties\":false}}}}]}}}}",
             json::quoted(t(
                 lang_zh,
-                "Audit Claude Code / Codex / Cursor permission allowlists by simulating a 24-probe dangerous-command corpus against each agent's rules. Returns a cross-agent verdict table, blast-radius scores, narrowing suggestions and a suggested patch (never applied). Read-only; suspected secrets in rules are masked.",
-                "审计 Claude Code / Codex / Cursor 的放行规则：把 24 条危险命令语料逐条模拟到每家 agent 的规则上，返回跨 agent 判定表、爆炸半径分、收窄建议与建议补丁（从不自动应用）。只读；规则里疑似密钥会打码。"
+                "Audit Claude Code / Codex / Cursor permission allowlists by simulating a 28-probe dangerous-command corpus against each agent's rules. Returns a cross-agent verdict table, blast-radius scores, narrowing suggestions and a suggested patch (never applied). Read-only; suspected secrets in rules are masked.",
+                "审计 Claude Code / Codex / Cursor 的放行规则：把 28 条危险命令语料逐条模拟到每家 agent 的规则上，返回跨 agent 判定表、爆炸半径分、收窄建议与建议补丁（从不自动应用）。只读；规则里疑似密钥会打码。"
             )),
             json::quoted(t(
                 lang_zh,

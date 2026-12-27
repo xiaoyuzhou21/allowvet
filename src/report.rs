@@ -460,6 +460,7 @@ fn category_zh(category: &str) -> &str {
         "cloud" => "云资源",
         "database" => "数据库",
         "persistence" => "持久化",
+        "code-exec" => "任意代码执行",
         other => other,
     }
 }

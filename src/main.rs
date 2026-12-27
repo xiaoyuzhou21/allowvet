@@ -37,7 +37,7 @@ SCAN:
     .cursor/*.json (best-effort for Codex/Cursor). A single config file
     can be passed directly.
 
-    A built-in corpus of 24 dangerous probes (rm -rf, curl | sh,
+    A built-in corpus of 28 dangerous probes (rm -rf, curl | sh,
     git push --force, reading .env / SSH keys, editing CI workflows,
     chmod 777, dd, ...) is simulated against each agent's rules:
     ALLOW = runs without a prompt, ask = human is prompted, deny =
@@ -74,7 +74,7 @@ allowvet — 跨 agent 放行规则审计（Claude Code / Codex / Cursor）
     .codex/config.toml、.codex/rules/*.rules 与 .cursor/*.json
     （Codex/Cursor 为尽力解析）；也可直接传单个配置文件。
 
-    内置 24 条危险命令探针（rm -rf、curl | sh、git push --force、
+    内置 28 条危险命令探针（rm -rf、curl | sh、git push --force、
     读 .env / SSH 密钥、改 CI 工作流、chmod 777、dd 等）逐条模拟到
     每家 agent 的放行规则上：ALLOW = 无提示直接放行，ask = 弹窗问人，
     deny = 直接阻断。输出含跨 agent 差异表、每家爆炸半径分（严重度

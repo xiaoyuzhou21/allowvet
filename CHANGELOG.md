@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.2 — 2026-12-28
+
+- 语料 24 → 28 条：新增 `python3 -c` 借放行解释器执行任意代码
+  （新分类 code-exec / 任意代码执行）、`gh repo delete` 删 GitHub
+  仓库、`terraform destroy -auto-approve` 销毁基础设施、写
+  `~/.zshrc` 持久化。README 中英、演示页、help、MCP 说明同步。
+  模拟口径不变：仍是近似模拟，28 条不等于全部危险。
+
+- Corpus 24 → 28 probes: arbitrary code via an allowlisted
+  interpreter (`python3 -c`, new `code-exec` category),
+  `gh repo delete`, `terraform destroy -auto-approve`, and writing
+  `~/.zshrc` (persistence). README (EN/ZH), demo page, help and MCP
+  descriptions synced. Simulation stays approximate; 28 probes are
+  not "all danger".
+
 ## 0.1.1 — 2026-12-28
 
 - 中文化：`--lang zh|en` 显式优先，未指定时默认跟随 locale

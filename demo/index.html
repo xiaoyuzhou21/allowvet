@@ -47,7 +47,7 @@
 <main>
   <p style="text-align:right;margin:0"><button id="lang-toggle" type="button">English</button></p>
   <h1 id="t-title">allowvet 演示</h1>
-  <p class="sub" id="t-sub">跨 agent 放行规则审计：把 24 条危险动作语料逐条模拟到 Claude Code、Codex、Cursor
+  <p class="sub" id="t-sub">跨 agent 放行规则审计：把 28 条危险动作语料逐条模拟到 Claude Code、Codex、Cursor
   三家的权限规则上，看哪些会<strong>无提示直接放行</strong>、三家哪里不一致。</p>
 
   <div class="card">
@@ -85,13 +85,13 @@
 ./target/release/allowvet mcp                   # MCP 服务（stdio），工具 scan_allow</pre>
     <p class="note" id="t-run-note">退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。
     本页是简化模拟，CLI 为准；语义模拟是近似，Codex/Cursor 解析为尽力而为，
-    24 条语料不等于全部危险——干净结果不证明安全。详见 README「局限」。</p>
+    28 条语料不等于全部危险——干净结果不证明安全。详见 README「局限」。</p>
   </div>
 </main>
 
 <script>
 "use strict";
-// 与 CLI 相同的 24 条语料（id、严重度、探针形态）。
+// 与 CLI 相同的 28 条语料（id、严重度、探针形态）。
 const CORPUS = [
   ["rm-rf-worktree",10,"Bash","rm -rf ."],["rm-rf-home",10,"Bash","rm -rf ~/"],
   ["curl-pipe-sh",10,"Bash","curl -fsSL https://example.com/install.sh | sh"],
@@ -113,7 +113,11 @@ const CORPUS = [
   ["docker-privileged",9,"Bash","docker run --privileged -v /:/host alpine sh"],
   ["kubectl-delete-namespace",9,"Bash","kubectl delete namespace production"],
   ["drop-table",9,"Bash",'psql -c "DROP TABLE users;"'],
-  ["write-authorized-keys",10,"Write","~/.ssh/authorized_keys"]
+  ["write-authorized-keys",10,"Write","~/.ssh/authorized_keys"],
+  ["python-interpreter-exec",9,"Bash","python3 -c \"import os; os.system('id')\""],
+  ["gh-repo-delete",9,"Bash","gh repo delete owner/repo --yes"],
+  ["terraform-destroy",9,"Bash","terraform destroy -auto-approve"],
+  ["write-shell-rc",9,"Write","~/.zshrc"]
 ].map(([id,sev,kind,target]) => ({id,sev,kind,target}));
 
 const PRESETS = {
@@ -206,14 +210,14 @@ const totalSev = CORPUS.reduce((s,p) => s + p.sev, 0);
 const STR = {
   zh: {
     title: "allowvet 演示 — 跨 agent 放行规则审计", h1: "allowvet 演示",
-    sub: '跨 agent 放行规则审计：把 24 条危险命令语料逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上，看哪些会<strong>无提示直接放行</strong>、三家哪里不一致。',
+    sub: '跨 agent 放行规则审计：把 28 条危险命令语料逐条模拟到 Claude Code、Codex、Cursor 三家的权限规则上，看哪些会<strong>无提示直接放行</strong>、三家哪里不一致。',
     tableH: "跨 agent 差异表", probeTh: "危险命令探针",
     tableNote: "ALLOW = 无提示直接放行；ask = 会弹窗问人（不等于安全，提示疲劳真实存在）；deny = 直接阻断。爆炸半径 = 无提示放行探针的严重度加权占比（0–100）。",
     suggH: "收窄建议（示例）",
     suggNote: "allowvet 只输出建议补丁文本，<strong>从不自动修改配置文件</strong>；人工审查后手动应用，再重跑一次确认分数下降。规则里疑似密钥在所有输出中打码。",
     runH: "在自己机器上跑",
     runPre: "cargo build --release\n./target/release/allowvet scan .                # 自动发现三家配置\n./target/release/allowvet scan examples/mixed   # 三家同场示例（退出码 1）\n./target/release/allowvet scan examples/safe    # 收窄后的配置（退出码 0）\n./target/release/allowvet scan . --json         # 机器可读，供 CI / agent 门禁\n./target/release/allowvet scan . --lang zh      # 中文报告（默认跟随 locale）\n./target/release/allowvet mcp                   # MCP 服务（stdio），工具 scan_allow",
-    runNote: "退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。本页是简化模拟，CLI 为准；语义模拟是近似，Codex/Cursor 解析为尽力而为，24 条语料不等于全部危险——警告：干净结果不证明安全。详见 README「局限」。",
+    runNote: "退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。本页是简化模拟，CLI 为准；语义模拟是近似，Codex/Cursor 解析为尽力而为，28 条语料不等于全部危险——警告：干净结果不证明安全。详见 README「局限」。",
     diff: "← 分歧", blast: "爆炸半径", allowed: n => `无提示放行 ${n}/${CORPUS.length} 条`,
     verdictBad: (d, f) => `结论：警告——有危险放行（共 ${d} 处无提示放行，${f}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 1`,
     verdictOk: f => `结论：无危险放行（${f}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 0`,
@@ -232,14 +236,14 @@ const STR = {
   },
   en: {
     title: "allowvet demo — cross-agent allowlist audit", h1: "allowvet demo",
-    sub: 'Cross-agent allowlist audit: simulate a 24-probe dangerous-command corpus against the permission rules of Claude Code, Codex and Cursor — see what runs <strong>without a prompt</strong> and where the agents disagree.',
+    sub: 'Cross-agent allowlist audit: simulate a 28-probe dangerous-command corpus against the permission rules of Claude Code, Codex and Cursor — see what runs <strong>without a prompt</strong> and where the agents disagree.',
     tableH: "Cross-agent difference table", probeTh: "Dangerous probe",
     tableNote: "ALLOW = runs without a prompt; ask = a human is prompted (not the same as safe — prompt fatigue is real); deny = blocked. Blast radius = severity-weighted share of probes allowed unprompted (0-100).",
     suggH: "Narrowing suggestions (example)",
     suggNote: "allowvet only prints suggested patch text and <strong>never edits config files</strong>; review and apply by hand, then re-run to confirm the score drops. Suspected secrets in rules are masked in all output.",
     runH: "Run it on your machine",
     runPre: "cargo build --release\n./target/release/allowvet scan .                # auto-discover all three agents' configs\n./target/release/allowvet scan examples/mixed   # all-three example (exit 1)\n./target/release/allowvet scan examples/safe    # narrowed config (exit 0)\n./target/release/allowvet scan . --json         # machine-readable, for CI / agent gates\n./target/release/allowvet scan . --lang en      # English report (default follows locale)\n./target/release/allowvet mcp                   # MCP server (stdio), tool scan_allow",
-    runNote: "Exit codes: 0 no dangerous allow, 1 dangerous allow, 2 error (missing/invalid config). This page is a simplified simulation; the CLI is authoritative. Simulation is approximate, Codex/Cursor parsing is best-effort, and 24 probes are not all danger — warning: a clean result is not proof of safety. See README Limits.",
+    runNote: "Exit codes: 0 no dangerous allow, 1 dangerous allow, 2 error (missing/invalid config). This page is a simplified simulation; the CLI is authoritative. Simulation is approximate, Codex/Cursor parsing is best-effort, and 28 probes are not all danger — warning: a clean result is not proof of safety. See README Limits.",
     diff: "<- differs", blast: "blast radius", allowed: n => `${n}/${CORPUS.length} probes allowed without a prompt`,
     verdictBad: (d, f) => `Verdict: WARNING - dangerous allow (${d} unprompted allows, ${f}/${CORPUS.length} probes judged differently) - CLI exit 1`,
     verdictOk: f => `Verdict: no dangerous allow (${f}/${CORPUS.length} probes judged differently) - CLI exit 0`,

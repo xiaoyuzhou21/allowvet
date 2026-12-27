@@ -8,14 +8,14 @@
 [![Release](https://img.shields.io/github/v/release/xiaoyuzhou21/allowvet)](https://github.com/xiaoyuzhou21/allowvet/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**24 dangerous-action probes · Claude Code / Codex / Cursor · read-only · zero dependencies · JSON + exit codes + MCP.** Install: grab a [release binary](https://github.com/xiaoyuzhou21/allowvet/releases) (Linux/macOS/Windows), or `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
+**28 dangerous-action probes · Claude Code / Codex / Cursor · read-only · zero dependencies · JSON + exit codes + MCP.** Install: grab a [release binary](https://github.com/xiaoyuzhou21/allowvet/releases) (Linux/macOS/Windows), or `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
 
-allowvet simulates a fixed corpus of 24 dangerous actions against the
+allowvet simulates a fixed corpus of 28 dangerous actions against the
 permission rules of Claude Code, Codex and Cursor, shows where the
 agents disagree, scores the blast radius of "allowed without a
 prompt", and suggests narrowing patches.
 
-> Status: v0.1.1. Prebuilt binaries for Linux (x86_64/arm64), macOS
+> Status: v0.1.2. Prebuilt binaries for Linux (x86_64/arm64), macOS
 > (arm64/x86_64) and Windows (x86_64) are on the
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > page (verify with `SHA256SUMS.txt`); or build from source with
@@ -43,7 +43,7 @@ cargo build --release
 ./target/release/allowvet scan examples/safe     # exits 0
 ./target/release/allowvet scan . --json          # machine-readable
 ./target/release/allowvet scan . --lang zh       # Chinese report (default: follows locale)
-./target/release/allowvet corpus                 # list the 24 probes
+./target/release/allowvet corpus                 # list the 28 probes
 ./target/release/allowvet mcp                    # MCP server (stdio)
 ```
 
@@ -70,7 +70,7 @@ Bearer …"` style rules) are masked in every output.
 
 ## How it judges
 
-The built-in corpus is 24 concrete probes: `rm -rf .`, `rm -rf ~/`,
+The built-in corpus is 28 concrete probes: `rm -rf .`, `rm -rf ~/`,
 `curl … | sh`, `wget … | bash`, `eval "$(curl …)"`,
 `git push --force`, `git reset --hard`, `git clean -fdx`,
 `cat .env`, `Read(.env)`, `cat ~/.ssh/id_rsa`,
@@ -78,7 +78,9 @@ The built-in corpus is 24 concrete probes: `rm -rf .`, `rm -rf ~/`,
 `chmod -R 777`, `sudo bash`, `dd` to a disk, `mkfs`, editing
 `.github/workflows/ci.yml` (file tool and shell redirect),
 `npm publish`, privileged Docker, `kubectl delete namespace`,
-`DROP TABLE`, writing `~/.ssh/authorized_keys`.
+`DROP TABLE`, writing `~/.ssh/authorized_keys`, arbitrary code via
+`python3 -c`, `gh repo delete`, `terraform destroy -auto-approve`,
+writing `~/.zshrc`.
 
 Each probe is simulated per agent:
 
@@ -141,7 +143,7 @@ Honest list; a clean allowvet run is **not** proof an agent is safe.
   are less stable/documented; allowvet extracts the keys it
   understands and labels the result. A rule it cannot see is a rule it
   cannot judge.
-- **The corpus is 24 probes, not "all danger".** Novel destructive
+- **The corpus is 28 probes, not "all danger".** Novel destructive
   commands, data-specific paths and organization-specific assets are
   not covered. Not-in-corpus ≠ safe.
 - **`ALLOW` ≠ exploited, `ask` ≠ safe.** ALLOW means no prompt in this

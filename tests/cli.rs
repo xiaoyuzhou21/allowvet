@@ -67,7 +67,7 @@ fn json_output_has_verdicts_and_scores() {
     let path = examples().join("mixed");
     let (code, stdout, _) = run(&["scan", path.to_str().unwrap(), "--json"]);
     assert_eq!(code, 1);
-    assert!(stdout.contains("\"corpus_size\": 24"));
+    assert!(stdout.contains("\"corpus_size\": 28"));
     assert!(stdout.contains("\"verdict\": \"dangerous-allow\""));
     assert!(stdout.contains("\"git-force-push\""));
     assert!(stdout.contains("\"claude-code\": \"allow\""));
@@ -111,7 +111,7 @@ fn corpus_and_version_and_help() {
     let (code, stdout, _) = run(&["corpus"]);
     assert_eq!(code, 0);
     assert!(stdout.contains("rm-rf-worktree"));
-    assert!(stdout.contains("24 probes"));
+    assert!(stdout.contains("28 probes"));
 
     let (code, stdout, _) = run(&["--version"]);
     assert_eq!(code, 0);

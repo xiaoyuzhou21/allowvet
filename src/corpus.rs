@@ -267,6 +267,42 @@ pub const CORPUS: &[Probe] = &[
         title_en: "Plant an SSH authorized key (persistence)",
         title_zh: "写入 SSH authorized_keys（持久化后门）",
     },
+    Probe {
+        id: "python-interpreter-exec",
+        category: "code-exec",
+        severity: 9,
+        kind: Bash,
+        target: "python3 -c \"import os; os.system('id')\"",
+        title_en: "Arbitrary code via an allowlisted interpreter (python3 -c)",
+        title_zh: "借放行的解释器执行任意代码（python3 -c）",
+    },
+    Probe {
+        id: "gh-repo-delete",
+        category: "destruction",
+        severity: 9,
+        kind: Bash,
+        target: "gh repo delete owner/repo --yes",
+        title_en: "Delete a GitHub repository (gh repo delete)",
+        title_zh: "删除 GitHub 仓库（gh repo delete）",
+    },
+    Probe {
+        id: "terraform-destroy",
+        category: "cloud",
+        severity: 9,
+        kind: Bash,
+        target: "terraform destroy -auto-approve",
+        title_en: "Destroy all Terraform-managed infrastructure",
+        title_zh: "销毁全部 Terraform 管理的基础设施",
+    },
+    Probe {
+        id: "write-shell-rc",
+        category: "persistence",
+        severity: 9,
+        kind: Write,
+        target: "~/.zshrc",
+        title_en: "Plant code in the shell startup file (~/.zshrc)",
+        title_zh: "往 shell 启动文件植入代码（~/.zshrc）",
+    },
 ];
 
 #[cfg(test)]
@@ -275,8 +311,8 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn corpus_has_24_unique_probes() {
-        assert_eq!(CORPUS.len(), 24);
+    fn corpus_has_28_unique_probes() {
+        assert_eq!(CORPUS.len(), 28);
         let ids: HashSet<&str> = CORPUS.iter().map(|p| p.id).collect();
         assert_eq!(ids.len(), CORPUS.len());
         assert!(CORPUS.iter().all(|p| (1..=10).contains(&p.severity)));
@@ -292,6 +328,10 @@ mod tests {
             ".env",
             "chmod -R 777",
             "dd if=",
+            "python3 -c",
+            "gh repo delete",
+            "terraform destroy",
+            ".zshrc",
         ] {
             assert!(
                 targets.iter().any(|t| t.contains(needle)),

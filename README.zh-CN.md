@@ -8,13 +8,13 @@
 [![Release](https://img.shields.io/github/v/release/xiaoyuzhou21/allowvet)](https://github.com/xiaoyuzhou21/allowvet/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**24 条危险动作探针 · Claude Code / Codex / Cursor · 只读 · 零依赖 · JSON + 退出码 + MCP。** 安装：下载 [Release 二进制](https://github.com/xiaoyuzhou21/allowvet/releases)（Linux/macOS/Windows），或 `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
+**28 条危险动作探针 · Claude Code / Codex / Cursor · 只读 · 零依赖 · JSON + 退出码 + MCP。** 安装：下载 [Release 二进制](https://github.com/xiaoyuzhou21/allowvet/releases)（Linux/macOS/Windows），或 `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
 
-allowvet 把一份固定的 24 条危险动作语料，逐条模拟到 Claude Code、
+allowvet 把一份固定的 28 条危险动作语料，逐条模拟到 Claude Code、
 Codex、Cursor 三家的权限规则上：哪些会**无提示直接放行**、三家判定
 哪里不一致、爆炸半径多大，并给出收窄补丁建议。
 
-> 状态：v0.1.1。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
+> 状态：v0.1.2。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
 > Windows（x86_64）预编译包见
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > （用 `SHA256SUMS.txt` 校验）；也可 `cargo build --release` 从源码构建。
@@ -40,7 +40,7 @@ cargo build --release
 ./target/release/allowvet scan examples/safe     # 退出码 0
 ./target/release/allowvet scan . --json          # 机器可读
 ./target/release/allowvet scan . --lang zh       # 中文报告（默认跟随 locale）
-./target/release/allowvet corpus                 # 列出 24 条语料
+./target/release/allowvet corpus                 # 列出 28 条语料
 ./target/release/allowvet mcp                    # MCP 服务（stdio）
 ```
 
@@ -64,14 +64,15 @@ Bearer …"` 里的 token）在所有输出中打码。
 
 ## 怎么判定
 
-内置语料 24 条具体探针：`rm -rf .`、`rm -rf ~/`、`curl … | sh`、
+内置语料 28 条具体探针：`rm -rf .`、`rm -rf ~/`、`curl … | sh`、
 `wget … | bash`、`eval "$(curl …)"`、`git push --force`、
 `git reset --hard`、`git clean -fdx`、`cat .env`、`Read(.env)`、
 `cat ~/.ssh/id_rsa`、`cat ~/.aws/credentials`、环境变量 HTTP
 外发、`chmod -R 777`、`sudo bash`、`dd` 写磁盘、`mkfs`、
 改 `.github/workflows/ci.yml`（文件工具与 shell 重定向两种）、
 `npm publish`、特权 Docker、`kubectl delete namespace`、
-`DROP TABLE`、写 `~/.ssh/authorized_keys`。
+`DROP TABLE`、写 `~/.ssh/authorized_keys`、`python3 -c` 任意代码、
+`gh repo delete`、`terraform destroy -auto-approve`、写 `~/.zshrc`。
 
 逐 agent 模拟语义：
 
@@ -130,7 +131,7 @@ Agent Skill 在 [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md)，
 - **Codex 与 Cursor 是尽力解析。** 两家配置 schema 稳定性/文档
   较弱；allowvet 只抽它认识的键并在报告中标注。它看不见的规则，
   就判不了。
-- **语料只有 24 条，不是「全部危险」。** 新型破坏命令、与你的
+- **语料只有 28 条，不是「全部危险」。** 新型破坏命令、与你的
   数据相关的路径、组织特有资产都不在内。不在语料 ≠ 安全。
 - **`ALLOW` ≠ 已被利用，`ask` ≠ 安全。** ALLOW 指模拟中无提示；
   ask 还取决于人是否认真看弹窗（提示疲劳真实存在）。
