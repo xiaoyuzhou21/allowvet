@@ -21,6 +21,12 @@ Codex、Cursor 三家的权限规则上：哪些会**无提示直接放行**、�
 > 语义模拟是各 agent 真实权限引擎的**近似**，见
 > [局限](#局限)。
 
+## 桌面 App（不用命令行，直接安装）
+
+把 agent 配置文件（或整个项目文件夹）拖进窗口，用 28 条危险命令模拟 Claude Code / Codex / Cursor 的放行规则：哪些不用问就能跑、三家哪里不一致、怎么收窄。只读、不改配置。
+
+**[⬇️ 下载桌面 App（app-v0.1.4）](https://github.com/xiaoyuzhou21/allowvet/releases/tag/app-v0.1.4)**：macOS `.dmg` / Windows `setup.exe` / Linux `.deb`（另有免安装 AppImage），双击安装即可，不用解压 tar.gz。未签名（没买证书）：macOS 首次右键点 App → 打开；Windows 点「更多信息 → 仍要运行」。Intel Mac 暂未覆盖。说明见 [app/README.md](app/README.md)。
+
 ## 安装（一键 / 让 AI 装 / 手动）
 
 macOS / Linux 一行搞定（自动识别系统、校验 SHA256、装到 `~/.local/bin`，不用 sudo）：

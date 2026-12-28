@@ -23,6 +23,12 @@ prompt", and suggests narrowing patches.
 > **approximation** of each agent's real permission engine — see
 > [Limits](#limits).
 
+## Desktop app (no command line, direct install)
+
+Drag an agent config file (or a project folder) in to simulate 28 dangerous commands against Claude Code / Codex / Cursor allowlists: what runs without asking, where agents differ, and how to narrow rules. Read-only.
+
+**[⬇️ Download the desktop app (app-v0.1.4)](https://github.com/xiaoyuzhou21/allowvet/releases/tag/app-v0.1.4)**: macOS `.dmg` / Windows `setup.exe` / Linux `.deb` (plus a portable AppImage) — double-click to install, no tar.gz unpacking. Unsigned build (no certificate bought): macOS right-click → Open on first launch; Windows SmartScreen → More info → Run anyway. Intel Mac not covered yet. See [app/README.md](app/README.md) (Chinese).
+
 ## Install (one line / let your AI do it / manual)
 
 macOS / Linux, one line (detects OS/arch, verifies SHA256, installs to `~/.local/bin`, no sudo):

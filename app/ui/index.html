@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>allowvet · 放行规则审计</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="head">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/>
+        <circle cx="12" cy="11" r="3.1"/><path d="M14.3 13.3L17 16"/>
+      </svg>
+    </div>
+    <div><h1>allowvet</h1><p class="tagline">你的 agent 放行规则，到底放过了什么不用问的？</p></div>
+  </header>
+  <section id="dropZone" class="drop" aria-label="把文件拖到这里体检">
+    <p class="drop-big">把 agent 配置文件或项目文件夹拖到这个窗口里</p>
+    <p class="drop-sub">支持 Claude Code / Codex / Cursor 的权限配置：拿 28 条危险命令逐条模拟，看哪些会被直接放行。</p>
+    <button id="pickBtn" type="button" class="pick">或者点这里选文件</button>
+    <button id="pickDirBtn" type="button" class="pick secondary">选文件夹</button>
+    <p class="drop-note">只读审计，<strong>不会改你的配置</strong>；在本机运行，不上传；规则里疑似密钥会被打码。</p>
+  </section>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <section id="reports" aria-label="体检报告"></section>
+  <section id="emptyState" class="empty">
+    <h2>还没体检过</h2>
+    <p>举个例子：放行了整个 git 家族，git push --force 也就跟着不用问了。拖进来看看三家 agent 各自放过了什么、哪里不一致、怎么收窄。</p>
+    <ul class="legend">
+      <li><span class="dot red" aria-hidden="true"></span><strong>高危</strong>——先处理再继续。</li>
+      <li><span class="dot amber" aria-hidden="true"></span><strong>警告</strong>——不一定有事，值得确认。</li>
+      <li><span class="dot green" aria-hidden="true"></span><strong>没查到</strong>——这一类干净（不等于绝对安全）。</li>
+    </ul>
+  </section>
+  <footer class="foot">
+    <p>allowvet 是体检工具，报告结论来自打包在 App 里的同名 CLI，与命令行版完全一致。</p>
+    <p class="foot-small">当前构建未做代码签名（没有买证书），第一次打开可能被系统拦一下：macOS 右键点 App → 打开；Windows 点「更多信息 → 仍要运行」。详见 app/README.md。</p>
+    <button id="clearBtn" type="button" class="clear" hidden>清空上面的报告</button>
+  </footer>
+</main>
+<script src="main.js"></script>
+</body>
+</html>
