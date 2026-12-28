@@ -218,7 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install allowvet
-        run: cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.3 --locked
+        run: cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.4 --locked
       - name: Audit agent allowlists
         run: allowvet scan .
 ```
@@ -234,7 +234,7 @@ changes are caught before they are committed:
 ```yaml
 repos:
   - repo: https://github.com/xiaoyuzhou21/allowvet
-    rev: v0.1.3
+    rev: v0.1.4
     hooks:
       - id: allowvet
         # args: [scan, path/to/project]  # default: [scan, .]

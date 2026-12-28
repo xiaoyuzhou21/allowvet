@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — 2026-12-28
+
+- 补齐 crates.io 元数据（`repository`）/ Added crates.io metadata (`repository`).
+
 ## 0.1.3 — 2026-12-28
 
 - 新增 CI / pre-commit 门禁用法（感谢 @sapeyasapeya-create 的
