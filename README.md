@@ -277,3 +277,8 @@ Zero dependencies; Rust ≥ 1.74. MIT licensed — see [LICENSE](LICENSE).
 Security policy: [SECURITY.md](SECURITY.md). Changes:
 [CHANGELOG.md](CHANGELOG.md). Contributing:
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## MCP Registry
+
+- MCP Registry name: `mcp-name: io.github.xiaoyuzhou21/allowvet`
+- 作为 MCP 服务器运行 / Run as an MCP server (stdio): `allowvet mcp`

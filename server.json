@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.xiaoyuzhou21/allowvet",
+  "title": "allowvet",
+  "description": "Audit Claude Code, Codex and Cursor allowlists against dangerous commands.",
+  "version": "0.1.4",
+  "repository": {
+    "url": "https://github.com/xiaoyuzhou21/allowvet",
+    "source": "github",
+    "id": "1514046923"
+  },
+  "packages": [
+    {
+      "registryType": "cargo",
+      "identifier": "allowvet",
+      "version": "0.1.4",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
