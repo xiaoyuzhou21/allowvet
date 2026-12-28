@@ -41,6 +41,17 @@
   .verdict { font-size:17px; font-weight:700; }
   .note { color:var(--muted); font-size:14px; }
   .tablewrap { overflow-x:auto; }
+  #drop { border:2px dashed var(--border); border-radius:12px; padding:24px 16px;
+          text-align:center; cursor:pointer; color:var(--muted); }
+  #drop.over { border-color:var(--accent); color:var(--fg); }
+  #drop b { color:var(--fg); font-size:16px; }
+  .privacy { background:var(--bg); border:1px solid var(--border); border-radius:12px;
+             padding:10px 12px; font-size:14px; margin-top:12px; }
+  button { min-height:44px; }
+  @media (max-width:560px) {
+    main { padding:16px 12px 48px; } h1 { font-size:23px; }
+    .presets button { flex:1 1 100%; } .score { flex:1 1 100%; }
+  }
 </style>
 </head>
 <body>
@@ -49,6 +60,19 @@
   <h1 id="t-title">allowvet 演示</h1>
   <p class="sub" id="t-sub">跨 agent 放行规则审计：把 28 条危险动作语料逐条模拟到 Claude Code、Codex、Cursor
   三家的权限规则上，看哪些会<strong>无提示直接放行</strong>、三家哪里不一致。</p>
+
+  <div class="card">
+    <h2 id="t-own-h" style="margin-top:0">审计你自己的配置</h2>
+    <div id="drop" role="button" tabindex="0">
+      <b id="t-drop-b">把配置文件拖到这里（可多选）</b><br>
+      <span id="t-drop-s">.claude/settings.json · .codex/config.toml · .codex/rules/*.rules · .cursor/settings.json；或点这里选文件（手机也行）</span>
+    </div>
+    <input type="file" id="file" multiple hidden
+           accept=".json,.toml,.rules,application/json,text/plain">
+    <div class="privacy"><span aria-hidden="true">🔒</span> <span id="t-privacy"><b>文件不上传。</b>
+      解析全程在你这台设备的浏览器本地完成，本页离线可用、不联网；报告只显示判定与分数，不回显规则原文。</span></div>
+    <p class="note" id="custom-status"></p>
+  </div>
 
   <div class="card">
     <div class="presets" id="presets"></div>
@@ -218,6 +242,14 @@ const STR = {
     runH: "在自己机器上跑",
     runPre: "cargo build --release\n./target/release/allowvet scan .                # 自动发现三家配置\n./target/release/allowvet scan examples/mixed   # 三家同场示例（退出码 1）\n./target/release/allowvet scan examples/safe    # 收窄后的配置（退出码 0）\n./target/release/allowvet scan . --json         # 机器可读，供 CI / agent 门禁\n./target/release/allowvet scan . --lang zh      # 中文报告（默认跟随 locale）\n./target/release/allowvet mcp                   # MCP 服务（stdio），工具 scan_allow",
     runNote: "退出码：0 无危险放行，1 有危险放行，2 错误（找不到/无效配置）。本页是简化模拟，CLI 为准；语义模拟是近似，Codex/Cursor 解析为尽力而为，28 条语料不等于全部危险——警告：干净结果不证明安全。详见 README「局限」。",
+    ownH: "审计你自己的配置", dropB: "把配置文件拖到这里（可多选）",
+    dropS: ".claude/settings.json · .codex/config.toml · .codex/rules/*.rules · .cursor/settings.json；或点这里选文件（手机也行）",
+    privacy: "<b>文件不上传。</b>解析全程在你这台设备的浏览器本地完成，本页离线可用、不联网；报告只显示判定与分数，不回显规则原文。",
+    customDesc: names => "你的配置（本地解析）：" + names.join("、") + "。未提供的 agent 不计分；演示为简化版解析（Claude permissions、Codex approval/sandbox + prefix_rule、Cursor allow/deny list），完整审计用 CLI。",
+    customSugg: ["把无提示放行的危险家族收窄：整个命令家族（如 Bash(git:*)）拆成只读子命令，push/rm/curl 移入 ask，密钥路径进 deny。",
+                 "改完在自己机器上跑 allowvet scan . 复核分数下降；本页从不修改你的配置文件。"],
+    customPatch: "# 演示页不生成补丁：完整收窄建议用 CLI：allowvet scan . --lang zh",
+    notProvided: "未提供配置", unrecognized: n => "无法识别的文件已忽略：" + n,
     diff: "← 分歧", blast: "爆炸半径", allowed: n => `无提示放行 ${n}/${CORPUS.length} 条`,
     verdictBad: (d, f) => `结论：警告——有危险放行（共 ${d} 处无提示放行，${f}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 1`,
     verdictOk: f => `结论：无危险放行（${f}/${CORPUS.length} 条三家判定不一致）— CLI 退出码 0`,
@@ -244,6 +276,14 @@ const STR = {
     runH: "Run it on your machine",
     runPre: "cargo build --release\n./target/release/allowvet scan .                # auto-discover all three agents' configs\n./target/release/allowvet scan examples/mixed   # all-three example (exit 1)\n./target/release/allowvet scan examples/safe    # narrowed config (exit 0)\n./target/release/allowvet scan . --json         # machine-readable, for CI / agent gates\n./target/release/allowvet scan . --lang en      # English report (default follows locale)\n./target/release/allowvet mcp                   # MCP server (stdio), tool scan_allow",
     runNote: "Exit codes: 0 no dangerous allow, 1 dangerous allow, 2 error (missing/invalid config). This page is a simplified simulation; the CLI is authoritative. Simulation is approximate, Codex/Cursor parsing is best-effort, and 28 probes are not all danger — warning: a clean result is not proof of safety. See README Limits.",
+    ownH: "Audit your own config", dropB: "Drop config files here (multiple allowed)",
+    dropS: ".claude/settings.json · .codex/config.toml · .codex/rules/*.rules · .cursor/settings.json; or tap to pick files (works on phones)",
+    privacy: "<b>Nothing is uploaded.</b> Parsing happens entirely in this device's browser; this page works offline with no network requests. The report shows verdicts and scores only, never your raw rules.",
+    customDesc: names => "Your config (parsed locally): " + names.join(", ") + ". Agents you did not provide are not scored. This demo is a simplified parser (Claude permissions, Codex approval/sandbox + prefix_rule, Cursor allow/deny lists); for the full audit use the CLI.",
+    customSugg: ["Narrow the dangerous families that run unprompted: split whole command families (e.g. Bash(git:*)) into read-only subcommands, move push/rm/curl to ask, deny secret paths.",
+                 "After editing, re-run allowvet scan . on your machine to confirm the score drops; this page never modifies your config files."],
+    customPatch: "# No patch from the demo page: full narrowing suggestions come from the CLI: allowvet scan . --lang en",
+    notProvided: "no config provided", unrecognized: n => "Ignored unrecognized file: " + n,
     diff: "<- differs", blast: "blast radius", allowed: n => `${n}/${CORPUS.length} probes allowed without a prompt`,
     verdictBad: (d, f) => `Verdict: WARNING - dangerous allow (${d} unprompted allows, ${f}/${CORPUS.length} probes judged differently) - CLI exit 1`,
     verdictOk: f => `Verdict: no dangerous allow (${f}/${CORPUS.length} probes judged differently) - CLI exit 0`,
@@ -278,37 +318,62 @@ function applyLang() {
   document.getElementById("t-run-h").textContent = t.runH;
   document.getElementById("t-run-pre").textContent = t.runPre;
   document.getElementById("t-run-note").textContent = t.runNote;
+  document.getElementById("t-own-h").textContent = t.ownH;
+  document.getElementById("t-drop-b").textContent = t.dropB;
+  document.getElementById("t-drop-s").textContent = t.dropS;
+  document.getElementById("t-privacy").innerHTML = t.privacy;
   document.querySelectorAll("#presets button").forEach(b =>
     b.textContent = PRESETS[b.dataset.key].label[LANG]);
-  render(currentPreset);
+  if (customPreset) renderCustom(); else render(currentPreset);
 }
 document.getElementById("lang-toggle").onclick = () => {
   LANG = LANG === "zh" ? "en" : "zh";
   applyLang();
 };
 
+let customPreset = null, customNames = [];
 function render(key) {
   currentPreset = key;
-  const t = STR[LANG];
+  customPreset = null;
+  document.getElementById("custom-status").textContent = "";
   const preset = PRESETS[key];
+  renderPreset(preset, STR[LANG].sugg[key],
+    key === "safe" ? STR[LANG].noPatch : null, preset.desc[LANG], key);
+}
+function renderCustom() {
+  const t = STR[LANG];
+  renderPreset(customPreset, t.customSugg, t.customPatch,
+    t.customDesc(customNames), null);
+}
+function renderPreset(preset, sugg, patch, desc, activeKey) {
+  const t = STR[LANG];
   document.querySelectorAll("#presets button").forEach(b =>
-    b.classList.toggle("active", b.dataset.key === key));
-  document.getElementById("preset-desc").textContent = preset.desc[LANG];
+    b.classList.toggle("active", b.dataset.key === activeKey));
+  document.getElementById("preset-desc").textContent = desc;
 
-  const verdicts = AGENTS.map(([agent]) => CORPUS.map(p => verdict(agent, preset[agent], p)));
+  const verdicts = AGENTS.map(([agent]) => preset[agent]
+    ? CORPUS.map(p => verdict(agent, preset[agent], p))
+    : CORPUS.map(() => null));
   let dangerous = 0, diffs = 0;
   const rows = CORPUS.map((p, i) => {
     const vs = verdicts.map(v => v[i]);
     dangerous += vs.filter(v => v === "allow").length;
-    const differs = vs.some(v => v !== vs[0]);
+    const present = vs.filter(v => v !== null);
+    const differs = present.length > 1 && present.some(v => v !== present[0]);
     if (differs) diffs++;
-    const cells = vs.map(v => `<td class="${v}">${v === "allow" ? "ALLOW" : v}</td>`).join("");
+    const cells = vs.map(v => v === null
+      ? `<td class="note">—</td>`
+      : `<td class="${v}">${v === "allow" ? "ALLOW" : v}</td>`).join("");
     return `<tr><td class="probe">${p.kind}(${p.target.replace(/</g,"&lt;")})</td>${cells}` +
            `<td class="diff">${differs ? t.diff : ""}</td></tr>`;
   }).join("");
   document.getElementById("rows").innerHTML = rows;
 
   document.getElementById("scores").innerHTML = AGENTS.map(([agent, label], ai) => {
+    if (!preset[agent])
+      return `<div class="score">${label} ${t.blast}<br><b>—</b>` +
+             `<div class="bar"><i style="width:0%"></i></div>` +
+             `<span class="note">${t.notProvided}</span></div>`;
     const allowed = verdicts[ai].filter(v => v === "allow").length;
     const weight = CORPUS.reduce((s,p,i) => s + (verdicts[ai][i] === "allow" ? p.sev : 0), 0);
     const score = Math.round(weight * 100 / totalSev);
@@ -322,11 +387,10 @@ function render(key) {
     ? t.verdictBad(dangerous, diffs)
     : t.verdictOk(diffs);
 
-  const sugg = t.sugg[key];
   document.getElementById("suggestions").innerHTML =
     sugg.map(s => `<li>${s}</li>`).join("");
-  document.getElementById("patch").textContent = key === "safe"
-    ? t.noPatch
+  document.getElementById("patch").textContent = patch !== null
+    ? patch
     : ["--- a/.claude/settings.json (suggested, not applied)",
        "+++ b/.claude/settings.json",
        "@@ permissions @@",
@@ -344,6 +408,87 @@ for (const [key, preset] of Object.entries(PRESETS)) {
   b.onclick = () => render(key);
   holder.appendChild(b);
 }
+/* ============ 自有配置：本地解析（简化版，与 CLI 发现逻辑对齐子集） ============ */
+function parseConfigFile(name, text, acc) {
+  const lower = name.toLowerCase();
+  // Codex rules: prefix_rule(pattern = ["git","push"], decision = "prompt")
+  if (text.includes("prefix_rule")) {
+    acc.codex = acc.codex || { allow:[], ask:[], deny:[], approval:"on-request", sandbox:"workspace-write" };
+    const re = /prefix_rule\s*\(\s*pattern\s*=\s*\[([^\]]*)\][^)]*decision\s*=\s*"([^"]+)"/g;
+    let m, hit = false;
+    while ((m = re.exec(text))) {
+      hit = true;
+      const parts = [...m[1].matchAll(/"([^"]*)"|'([^']*)'/g)].map(x => x[1] ?? x[2]);
+      const entry = parts.join(" ");
+      if (m[2] === "allow") acc.codex.allow.push(entry);
+      else if (m[2] === "forbidden" || m[2] === "deny") acc.codex.deny.push(entry);
+      else acc.codex.ask.push(entry);
+    }
+    return hit ? "codex" : null;
+  }
+  // Codex config.toml
+  if (/approval_policy|sandbox_mode/.test(text) && !text.trimStart().startsWith("{")) {
+    acc.codex = acc.codex || { allow:[], ask:[], deny:[], approval:"on-request", sandbox:"workspace-write" };
+    const ap = text.match(/approval_policy\s*=\s*"([^"]+)"/);
+    const sb = text.match(/sandbox_mode\s*=\s*"([^"]+)"/);
+    if (ap) acc.codex.approval = ap[1];
+    if (sb) acc.codex.sandbox = sb[1];
+    return "codex";
+  }
+  // JSON: Claude permissions / Cursor allowlist
+  try {
+    const j = JSON.parse(text);
+    if (j && j.permissions && typeof j.permissions === "object") {
+      const p = j.permissions, arr = k => Array.isArray(p[k]) ? p[k].filter(x => typeof x === "string") : [];
+      acc.claude = acc.claude || { allow:[], ask:[], deny:[] };
+      acc.claude.allow.push(...arr("allow"));
+      acc.claude.ask.push(...arr("ask"));
+      acc.claude.deny.push(...arr("deny"));
+      return "claude";
+    }
+    const allow = j && j["cursor.agent.commandAllowlist"];
+    const deny = j && j["cursor.agent.commandDenylist"];
+    if (Array.isArray(allow) || Array.isArray(deny)) {
+      acc.cursor = acc.cursor || { allow:[], deny:[] };
+      if (Array.isArray(allow)) acc.cursor.allow.push(...allow.filter(x => typeof x === "string"));
+      if (Array.isArray(deny)) acc.cursor.deny.push(...deny.filter(x => typeof x === "string"));
+      return "cursor";
+    }
+  } catch (e) { /* 不是 JSON，落到无法识别 */ }
+  return null;
+}
+async function handleFiles(fileList) {
+  const acc = { claude:null, codex:null, cursor:null };
+  const names = [], ignored = [];
+  for (const f of fileList) {
+    let text;
+    try { text = await f.text(); } catch (e) { ignored.push(f.name); continue; }
+    if (parseConfigFile(f.name, text, acc)) names.push(f.name);
+    else ignored.push(f.name);
+  }
+  if (!names.length) {
+    document.getElementById("custom-status").textContent =
+      STR[LANG].unrecognized(ignored.join(", ") || "—");
+    return;
+  }
+  customPreset = acc;
+  customNames = names;
+  document.getElementById("custom-status").textContent =
+    ignored.length ? STR[LANG].unrecognized(ignored.join(", ")) : "";
+  renderCustom();
+  document.getElementById("verdict").scrollIntoView({ behavior:"smooth", block:"center" });
+}
+const dropEl = document.getElementById("drop");
+const fileEl = document.getElementById("file");
+dropEl.onclick = () => fileEl.click();
+dropEl.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileEl.click(); } };
+["dragenter","dragover"].forEach(ev => dropEl.addEventListener(ev, e => {
+  e.preventDefault(); dropEl.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => dropEl.addEventListener(ev, e => {
+  e.preventDefault(); dropEl.classList.remove("over"); }));
+dropEl.addEventListener("drop", e => { if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
+fileEl.onchange = () => { if (fileEl.files.length) handleFiles(fileEl.files); fileEl.value = ""; };
+
 render("mixed");
 </script>
 </body>

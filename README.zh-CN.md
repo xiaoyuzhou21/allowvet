@@ -138,7 +138,7 @@ Bearer …"` 里的 token）在所有输出中打码。
 ```
 
 Agent Skill 在 [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md)，
-中文离线演示页在 [`demo/index.html`](demo/index.html)。
+离线拖放演示页在 [`demo/index.html`](demo/index.html)（中文默认、可切换 English）：把自己的 Claude Code / Codex / Cursor 配置文件拖进去，浏览器本地解析、不上传（简化版，结论以 CLI 为准）。
 
 ## 与相邻工具的区别
 

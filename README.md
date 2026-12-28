@@ -148,7 +148,7 @@ CLI callers. Example client config:
 ```
 
 An agent Skill is in [`skills/allowvet/SKILL.md`](skills/allowvet/SKILL.md).
-A Chinese offline demo page is in [`demo/index.html`](demo/index.html).
+An offline drag-and-drop demo page is in [`demo/index.html`](demo/index.html) (Chinese by default, English toggle): drop your own Claude Code / Codex / Cursor config files and they are parsed locally in the browser — nothing is uploaded (simplified subset; the CLI is authoritative).
 
 ## How this differs from neighboring tools
 
