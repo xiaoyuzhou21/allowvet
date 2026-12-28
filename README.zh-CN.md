@@ -2,6 +2,11 @@
 
 # allowvet
 
+> 🧭 **统一入口**：这个小工具现在收在 [vetkit](https://github.com/xiaoyuzhou21/vetkit) 一个入口里
+> （一个二进制 + 一个 MCP 服务器 + 一个路由 Skill，全部工具清单与安装方法都在里面）。
+> 本仓保留、照常可用，维护降频为周巡检，修 bug 和真实反馈照样欢迎。
+> 主线在 [pipefit](https://github.com/xiaoyuzhou21/pipefit)，主推 [unpackvet](https://github.com/xiaoyuzhou21/unpackvet)。
+
 > 🛠️ **维护模式**：本项目仍可用，欢迎提 issue；后续只修真 bug 与安全问题，不再加新功能。
 
 **你的 agent 放行规则，到底放过了什么不用问的？**
