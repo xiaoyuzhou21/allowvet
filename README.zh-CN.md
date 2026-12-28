@@ -2,6 +2,8 @@
 
 # allowvet
 
+> 🛠️ **维护模式**：本项目仍可用，欢迎提 issue；后续只修真 bug 与安全问题，不再加新功能。
+
 **你的 agent 放行规则，到底放过了什么不用问的？**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/xiaoyuzhou21/allowvet/ci.yml?branch=main&label=CI)](https://github.com/xiaoyuzhou21/allowvet/actions)
