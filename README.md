@@ -19,7 +19,7 @@ prompt", and suggests narrowing patches.
 > (arm64/x86_64) and Windows (x86_64) are on the
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > page (verify with `SHA256SUMS.txt`); or build from source with
-> `cargo build --release`. Not yet on crates.io. The simulation is an
+> `cargo build --release`. The simulation is an
 > **approximation** of each agent's real permission engine — see
 > [Limits](#limits).
 
@@ -42,6 +42,8 @@ irm https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.ps1 | i
 **Let your AI install it** — paste this one sentence to your AI agent:
 
 > Please install allowvet for me: download the build for my OS from the latest Release at https://github.com/xiaoyuzhou21/allowvet, verify its SHA256, put it on my PATH, run `allowvet --version` to verify, then tell me how to use it (in one line: audit what Claude Code / Codex / Cursor allowlists let through without asking: `allowvet scan .`).
+
+With a Rust toolchain, install from [crates.io](https://crates.io/crates/allowvet): `cargo install allowvet`.
 
 **Manual:** download the asset for your platform from the [latest Release](https://github.com/xiaoyuzhou21/allowvet/releases/latest), verify it against `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`, or `shasum -a 256 -c SHA256SUMS.txt` on macOS), unpack it, and put `allowvet` (`allowvet.exe` on Windows) on your `PATH`:
 
