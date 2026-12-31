@@ -85,7 +85,7 @@ scan itself failed.
 
 The repo ships `.pre-commit-hooks.yaml` (`id: allowvet`, defaults to
 `scan .`, override with `args: [scan, path]`). In CI, install with
-`cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.3 --locked`
+`cargo install --git https://github.com/xiaoyuzhou21/allowvet --tag v0.1.4 --locked`
 and run `allowvet scan .`; exit `1` means a dangerous allow, exit `2`
 means the audit could not run (including no config found) — never
 treat `2` as clean.

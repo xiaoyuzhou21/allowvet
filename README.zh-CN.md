@@ -2,8 +2,9 @@
 
 # allowvet
 
-> 🧭 **统一入口**：这个小工具现在收在 [vetkit](https://github.com/xiaoyuzhou21/vetkit) 一个入口里
-> （一个二进制 + 一个 MCP 服务器 + 一个路由 Skill，全部工具清单与安装方法都在里面）。
+> 🧭 **统一入口**：这个小工具现在收在 [guardvet 守验](https://github.com/xiaoyuzhou21/guardvet) 一个入口里
+> （一个二进制 + 一个 MCP 服务器 + 一个路由 Skill，全部工具清单与安装方法都在里面），
+> 在那边用 `guardvet audit allow [路径]` 调用。
 > 本仓保留、照常可用，维护降频为周巡检，修 bug 和真实反馈照样欢迎。
 > 主线在 [pipefit](https://github.com/xiaoyuzhou21/pipefit)，主推 [unpackvet](https://github.com/xiaoyuzhou21/unpackvet)。
 
@@ -21,7 +22,7 @@ allowvet 把一份固定的 28 条危险动作语料，逐条模拟到 Claude Co
 Codex、Cursor 三家的权限规则上：哪些会**无提示直接放行**、三家判定
 哪里不一致、爆炸半径多大，并给出收窄补丁建议。
 
-> 状态：v0.1.3。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
+> 状态：v0.1.4。Linux（x86_64/arm64）、macOS（arm64/x86_64）、
 > Windows（x86_64）预编译包见
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > （用 `SHA256SUMS.txt` 校验）；也可 `cargo build --release` 从源码构建。
@@ -60,11 +61,11 @@ irm https://raw.githubusercontent.com/xiaoyuzhou21/allowvet/main/install.ps1 | i
 
 | 平台 | 资产 |
 |---|---|
-| Linux x86_64 | `allowvet-v0.1.3-linux-x86_64.tar.gz` |
-| Linux arm64 | `allowvet-v0.1.3-linux-arm64.tar.gz` |
-| macOS Apple Silicon（arm64） | `allowvet-v0.1.3-macos-arm64.tar.gz` |
-| macOS Intel（x86_64） | `allowvet-v0.1.3-macos-x86_64.tar.gz` |
-| Windows x86_64 | `allowvet-v0.1.3-windows-x86_64.zip` |
+| Linux x86_64 | `allowvet-v0.1.4-linux-x86_64.tar.gz` |
+| Linux arm64 | `allowvet-v0.1.4-linux-arm64.tar.gz` |
+| macOS Apple Silicon（arm64） | `allowvet-v0.1.4-macos-arm64.tar.gz` |
+| macOS Intel（x86_64） | `allowvet-v0.1.4-macos-x86_64.tar.gz` |
+| Windows x86_64 | `allowvet-v0.1.4-windows-x86_64.zip` |
 
 或从源码构建（任何有 Rust 工具链的平台）：`git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
 

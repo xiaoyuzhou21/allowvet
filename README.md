@@ -3,8 +3,8 @@
 # allowvet
 
 > 🧭 **One entry point**: this tool is now collected under
-> [vetkit](https://github.com/xiaoyuzhou21/vetkit) (one binary + one MCP server +
-> one routing Skill, with the full tool index and install guide).
+> [guardvet](https://github.com/xiaoyuzhou21/guardvet) (one binary + one MCP server +
+> one routing Skill, with the full tool index and install guide; call it there as `guardvet audit allow [path]`).
 > This repo stays and remains usable; maintenance is now a slower weekly pass —
 > bug fixes and real-world reports still welcome. Main line:
 > [pipefit](https://github.com/xiaoyuzhou21/pipefit) · Featured:
@@ -26,7 +26,7 @@ permission rules of Claude Code, Codex and Cursor, shows where the
 agents disagree, scores the blast radius of "allowed without a
 prompt", and suggests narrowing patches.
 
-> Status: v0.1.3. Prebuilt binaries for Linux (x86_64/arm64), macOS
+> Status: v0.1.4. Prebuilt binaries for Linux (x86_64/arm64), macOS
 > (arm64/x86_64) and Windows (x86_64) are on the
 > [GitHub Releases](https://github.com/xiaoyuzhou21/allowvet/releases)
 > page (verify with `SHA256SUMS.txt`); or build from source with
@@ -66,11 +66,11 @@ With a Rust toolchain, install from [crates.io](https://crates.io/crates/allowve
 
 | Platform | Asset |
 |---|---|
-| Linux x86_64 | `allowvet-v0.1.3-linux-x86_64.tar.gz` |
-| Linux arm64 | `allowvet-v0.1.3-linux-arm64.tar.gz` |
-| macOS Apple Silicon (arm64) | `allowvet-v0.1.3-macos-arm64.tar.gz` |
-| macOS Intel (x86_64) | `allowvet-v0.1.3-macos-x86_64.tar.gz` |
-| Windows x86_64 | `allowvet-v0.1.3-windows-x86_64.zip` |
+| Linux x86_64 | `allowvet-v0.1.4-linux-x86_64.tar.gz` |
+| Linux arm64 | `allowvet-v0.1.4-linux-arm64.tar.gz` |
+| macOS Apple Silicon (arm64) | `allowvet-v0.1.4-macos-arm64.tar.gz` |
+| macOS Intel (x86_64) | `allowvet-v0.1.4-macos-x86_64.tar.gz` |
+| Windows x86_64 | `allowvet-v0.1.4-windows-x86_64.zip` |
 
 Or build from source (any platform with a Rust toolchain): `git clone https://github.com/xiaoyuzhou21/allowvet && cd allowvet && cargo build --release`
 
